@@ -1,0 +1,121 @@
+"""只读导出。评阅表与研究者汇总分离，秘密、自由文本及私人记忆不出本机。"""
+
+import csv
+from hashlib import sha256
+from io import BytesIO, StringIO
+from uuid import NAMESPACE_URL, uuid5
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from app.core.store import Store, encode
+
+
+def csv_bytes(rows):
+    out = StringIO()
+    writer = csv.DictWriter(out, fieldnames=list(rows[0]))
+    writer.writeheader()
+    writer.writerows(rows)
+    # BOM 方便 Windows 表格软件按 UTF-8 打开中文。
+    return out.getvalue().encode("utf-8-sig")
+
+
+def scrub(value):
+    # 仅输出结构化事实。正文即便没有典型密钥前缀也可能是隐私。
+    if isinstance(value, dict):
+        return {
+            k: scrub(v) if k not in {"text", "notes", "error", "name"} else "[已隐藏]"
+            for k, v in value.items()
+            if k != "raw"
+        }
+    if isinstance(value, list):
+        return [scrub(x) for x in value]
+    return value
+
+
+def archive(store: Store, rid: str) -> bytes:
+    buffer = BytesIO()
+    with store.db() as db, ZipFile(buffer, "w", ZIP_DEFLATED) as out:
+        run = store._run(db, rid)
+        cfg = run["config"]
+        state = store.frame(db, rid, run["turn"])
+        initial = state["initial_score"]
+        best = state["best"]
+        sample = uuid5(NAMESPACE_URL, rid).hex[:16]
+        conditions = {
+            "source": "mock",
+            "intervention": False,
+            "case": cfg["case"],
+            "members": cfg["members"],
+            "isolation": cfg["isolation"],
+            "memory": cfg["memory"],
+            "schedule": cfg["schedule"],
+        }
+        # 不包含自由输入的实验名称。哈希按解压后文件计算，避免 ZIP 时间戳干扰重复识别。
+        config = {k: v for k, v in cfg.items() if k != "title"}
+        out.writestr(
+            "config.json", encode({"core": "0.1.0", "run": rid, "config": config, "task": state["task"]})
+        )
+        faults = [
+            dict(row)
+            for row in db.execute("SELECT turn,code FROM faults WHERE run=? ORDER BY rowid", (rid,))
+        ]
+        out.writestr("faults.jsonl", "".join(encode(r) + "\n" for r in faults))
+        with out.open("events.jsonl", "w") as stream:
+            for e in store.records(db, rid):
+                # 未通过判定的任意载荷不进入导出，以免夹带个人信息。
+                if e["status"] != "ok":
+                    e["action"] = {"kind": e.get("action", {}).get("kind")}
+                stream.write((encode(dict(**scrub(e), **conditions)) + "\n").encode())
+        ledger = [
+            dict(row)
+            for row in db.execute(
+                """SELECT request,turn,actor,status,units,elapsed_ms
+            FROM attempts WHERE run=? ORDER BY turn,actor""",
+                (rid,),
+            )
+        ]
+        out.writestr("ledger.jsonl", "".join(encode(r) + "\n" for r in ledger))
+        out.writestr(
+            "worlds.csv",
+            csv_bytes(
+                [
+                    dict(
+                        run=rid,
+                        sample=sample,
+                        **conditions,
+                        rounds=run["turn"],
+                        phase=run["phase"],
+                        steps=state["steps"],
+                        graph_steps=0,
+                        budget=cfg["budget"],
+                        requests=len(ledger),
+                        spent=sum(r["units"] or 0 for r in ledger),
+                        pending=sum(r["units"] is None for r in ledger),
+                        initial=initial,
+                        has_feasible=bool(best),
+                        member_best=best["score"] if best else None,
+                        best_actor=best["actor"] if best else None,
+                        best_round=best["round"] if best else None,
+                        adopted=None,
+                    )
+                ]
+            ),
+        )
+        # 单独交付本表给盲评员。实验条件和还原映射只在研究者汇总中保留。
+        out.writestr(
+            "blind.csv",
+            csv_bytes(
+                [
+                    {
+                        "sample": sample,
+                        "proposal": encode(best["plan"]) if best else None,
+                        "assessment": None,
+                        "comment": None,
+                    }
+                ]
+            ),
+        )
+    with ZipFile(buffer, "r") as source:
+        files = {name: sha256(source.read(name)).hexdigest() for name in source.namelist()}
+    with ZipFile(buffer, "a", ZIP_DEFLATED) as out:
+        out.writestr("manifest.json", encode({"schema": 1, "run": rid, "sha256": files}))
+    return buffer.getvalue()

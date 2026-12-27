@@ -1,0 +1,306 @@
+"""单机 SQLite 存储。模拟请求账本先独立落盘，事件和世界快照再整轮提交。"""
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from uuid import uuid4
+
+from app.core.contracts import Command, Config, Conflict
+from app.core.world import initial_state
+from app.scenarios import scene_for
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs(
+ id TEXT PRIMARY KEY, config TEXT NOT NULL, phase TEXT NOT NULL, turn INTEGER DEFAULT 0,
+ version INTEGER DEFAULT 0, fault TEXT
+);
+CREATE TABLE IF NOT EXISTS faults(
+ run TEXT REFERENCES runs(id), turn INTEGER, code TEXT
+);
+CREATE TABLE IF NOT EXISTS commands(
+ run TEXT REFERENCES runs(id), token TEXT, body TEXT, PRIMARY KEY(run,token)
+);
+CREATE TABLE IF NOT EXISTS frames(
+ run TEXT REFERENCES runs(id), turn INTEGER, state TEXT NOT NULL, PRIMARY KEY(run,turn)
+);
+CREATE TABLE IF NOT EXISTS attempts(
+ run TEXT REFERENCES runs(id), turn INTEGER, actor TEXT, request TEXT UNIQUE,
+ view TEXT NOT NULL, status TEXT NOT NULL, response TEXT, elapsed_ms INTEGER,
+ units INTEGER, PRIMARY KEY(run,turn,actor)
+);
+CREATE TABLE IF NOT EXISTS events(
+ run TEXT REFERENCES runs(id), turn INTEGER, actor TEXT, status TEXT, kind TEXT,
+ request TEXT UNIQUE REFERENCES attempts(request), body TEXT NOT NULL, PRIMARY KEY(run,turn,actor)
+);
+"""
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+class Store:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.db(write=True) as db:
+            db.executescript(SCHEMA)
+            # 进程退出后不自动续跑；在途请求不能假定免费，也不能自动重发。
+            db.execute("""INSERT INTO faults SELECT id,turn+1,'interrupted' FROM runs
+                          WHERE phase IN ('running','stepping','pausing','stopping')""")
+            db.execute("""UPDATE runs SET phase='paused',version=version+1
+                          WHERE phase IN ('running','stepping','pausing','stopping')""")
+            db.execute("""UPDATE runs SET phase='review',fault='发现未结算请求，请手动核对'
+                          WHERE id IN (SELECT run FROM attempts WHERE status='pending')""")
+
+    @contextmanager
+    def db(self, write=False):
+        db = sqlite3.connect(self.path, timeout=5)
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute("PRAGMA foreign_keys=ON")
+            # 写入者在读预算之前先取得锁，保证并发时最后一份额度只能取走一次。
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def create(self, cfg: Config):
+        scene = scene_for(cfg.case)
+        task = scene.task()
+        # 题面与初案回执也随快照冻结。回放、导出均不需要再次调用验算工具。
+        state = initial_state()
+        initial = scene.check(task["initial"])
+        state.update(task=task, initial=initial, initial_score=scene.score(initial))
+        rid = uuid4().hex
+        with self.db(True) as db:
+            db.execute(
+                "INSERT INTO runs(id,config,phase) VALUES(?,?,'ready')", (rid, cfg.model_dump_json())
+            )
+            db.execute("INSERT INTO frames VALUES(?,0,?)", (rid, encode(state)))
+        return rid
+
+    @staticmethod
+    def _run(db, rid):
+        row = db.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+        if not row:
+            raise KeyError("找不到实验")
+        return {**row, "config": json.loads(row["config"])}
+
+    def runs(self):
+        with self.db() as db:
+            return [
+                {
+                    "id": r["id"],
+                    "title": json.loads(r["config"])["title"],
+                    "turn": r["turn"],
+                    "phase": r["phase"],
+                }
+                for r in db.execute("SELECT * FROM runs ORDER BY rowid DESC")
+            ]
+
+    def head(self, rid):
+        with self.db() as db:
+            return self._run(db, rid)
+
+    @staticmethod
+    def frame(db, rid, turn):
+        row = db.execute("SELECT state FROM frames WHERE run=? AND turn=?", (rid, turn)).fetchone()
+        if not row:
+            raise KeyError("此轮尚未提交")
+        return json.loads(row[0])
+
+    def snapshot(self, rid):
+        with self.db() as db:
+            run = self._run(db, rid)
+            return run, self.frame(db, rid, run["turn"])
+
+    def command(self, rid, cmd: Command, busy: bool):
+        with self.db(True) as db:
+            run = self._run(db, rid)
+            old = db.execute(
+                "SELECT body FROM commands WHERE run=? AND token=?", (rid, cmd.key)
+            ).fetchone()
+            if old:
+                if old[0] != cmd.model_dump_json():
+                    raise Conflict("同一命令编号不能用于不同操作")
+                return False
+            if cmd.version != run["version"]:
+                raise Conflict("世界版本已更新，请刷新后重试")
+            phase = run["phase"]
+            if cmd.op in ("step", "start") and phase in ("ready", "paused"):
+                # 一台机器同时只能推进一个世界，暂停后可切换；历史查询不占用运行位。
+                if db.execute(
+                    """SELECT 1 FROM runs WHERE id<>? AND
+                              phase IN ('running','stepping','pausing','stopping')""",
+                    (rid,),
+                ).fetchone():
+                    raise Conflict("另一实验正在运行，请先暂停")
+                phase = "stepping" if cmd.op == "step" else "running"
+            elif cmd.op == "pause" and phase == "running":
+                phase = "pausing" if busy else "paused"
+            elif cmd.op == "stop" and phase in ("ready", "paused", "running", "stepping", "pausing"):
+                phase = "stopping" if busy else "done"
+            elif cmd.op == "resolve" and phase == "review":
+                # M0 只有模拟网关。研究者确认后，每笔未知请求按一单位结清并记为缺失。
+                db.execute(
+                    "UPDATE attempts SET status='lost',units=1 WHERE run=? AND status='pending'", (rid,)
+                )
+                phase = "paused"
+            else:
+                raise Conflict("当前状态不接受此操作")
+            db.execute("INSERT INTO commands VALUES(?,?,?)", (rid, cmd.key, cmd.model_dump_json()))
+            db.execute("UPDATE runs SET phase=?,version=version+1,fault=NULL WHERE id=?", (phase, rid))
+            return True
+
+    def reserve(self, rid, turn, actor, view):
+        """返回已有结果或新预留。已派发但结果未知时，整轮转入人工核对。"""
+        with self.db(True) as db:
+            run = self._run(db, rid)
+            if run["turn"] != turn - 1 or run["phase"] not in ("running", "stepping"):
+                raise Conflict("预留请求时世界已变化")
+            row = db.execute(
+                "SELECT * FROM attempts WHERE run=? AND turn=? AND actor=?", (rid, turn, actor)
+            ).fetchone()
+            if row:
+                if row["status"] == "pending" or json.loads(row["view"]) != view:
+                    raise Conflict("请求待核对或输入已变化")
+                return dict(row)
+            used = db.execute("SELECT COUNT(*) FROM attempts WHERE run=?", (rid,)).fetchone()[0]
+            if used >= run["config"]["budget"]:
+                return None
+            req = uuid4().hex
+            db.execute(
+                """INSERT INTO attempts(run,turn,actor,request,view,status)
+                          VALUES(?,?,?,?,?,'pending')""",
+                (rid, turn, actor, req, encode(view)),
+            )
+            return {"request": req, "status": "new"}
+
+    def settle(self, request, status, response, elapsed_ms):
+        with self.db(True) as db:
+            updated = db.execute(
+                """UPDATE attempts SET status=?,response=?,elapsed_ms=?,units=1
+                                  WHERE request=? AND status='pending'""",
+                (status, encode(response), elapsed_ms, request),
+            )
+            if updated.rowcount != 1:
+                raise Conflict("请求已结算")
+
+    def fail(self, rid):
+        with self.db(True) as db:
+            missing = db.execute(
+                "SELECT 1 FROM attempts WHERE run=? AND status='pending'", (rid,)
+            ).fetchone()
+            db.execute(
+                "INSERT INTO faults SELECT id,turn+1,? FROM runs WHERE id=?",
+                ("unknown_request" if missing else "commit_failure", rid),
+            )
+            phase = "review" if missing else "paused"
+            error = "存在未结算请求，请核对模拟额度" if missing else "提交中断，重试将复用已保存响应"
+            db.execute(
+                "UPDATE runs SET phase=?,fault=?,version=version+1 WHERE id=?", (phase, error, rid)
+            )
+
+    def commit(self, rid, events, state):
+        turn = state["turn"]
+        with self.db(True) as db:
+            run = self._run(db, rid)
+            if run["turn"] != turn - 1 or run["phase"] not in (
+                "running",
+                "stepping",
+                "pausing",
+                "stopping",
+            ):
+                raise Conflict("不能重复提交或跳过轮次")
+            for e in events:
+                # 输入与原始响应以请求号关联，历史查询只读，避免复制一份不一致的输入。
+                db.execute(
+                    "INSERT INTO events VALUES(?,?,?,?,?,?,?)",
+                    (
+                        rid,
+                        turn,
+                        e["actor"],
+                        e["status"],
+                        e.get("action", {}).get("kind"),
+                        e["request"],
+                        encode({k: v for k, v in e.items() if k != "raw"}),
+                    ),
+                )
+            db.execute("INSERT INTO frames VALUES(?,?,?)", (rid, turn, encode(state)))
+            if run["phase"] == "stopping" or turn >= run["config"]["limit"]:
+                phase = "done"
+            elif run["phase"] == "running":
+                phase = "running"
+            else:
+                phase = "paused"
+            db.execute("UPDATE runs SET turn=?,phase=?,version=version+1 WHERE id=?", (turn, phase, rid))
+
+    @staticmethod
+    def records(db, rid, turn=None, *, after=0, actor=None, limit=None):
+        sql = """SELECT e.turn,e.body,a.view,a.elapsed_ms,a.units,a.response FROM events e
+               LEFT JOIN attempts a ON a.request=e.request WHERE e.run=?"""
+        args = [rid]
+        if turn is not None:
+            sql += " AND e.turn=?"
+            args.append(turn)
+        # 事件序号由已提交轮次和固定成员顺序生成，刷新后可从最后一条继续读。
+        members = Store._run(db, rid)["config"]["members"]
+        sql += " AND ((e.turn-1)*?+CAST(substr(e.actor,2) AS INTEGER))>?"
+        args.extend([members, after])
+        if actor:
+            sql += " AND e.actor=?"
+            args.append(actor)
+        sql += " ORDER BY e.turn,e.actor"
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(limit)
+        for r in db.execute(sql, args):
+            event = json.loads(r["body"])
+            seq = (r["turn"] - 1) * members + int(event["actor"][1:])
+            yield dict(
+                **event,
+                seq=seq,
+                run=rid,
+                round=r["turn"],
+                revision=r["turn"],
+                view=json.loads(r["view"]) if r["view"] else None,
+                elapsed_ms=r["elapsed_ms"],
+                raw=json.loads(r["response"]) if r["response"] else None,
+                units=r["units"],
+            )
+
+    def read(self, rid, turn=None):
+        """一次读事务内固定同一版指针，避免时间轴和明细来自不同提交。"""
+        with self.db() as db:
+            run = self._run(db, rid)
+            cursor = run["turn"] if turn is None else turn
+            state = self.frame(db, rid, cursor)
+            task = state["task"]
+            timeline = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT turn,actor,status,kind FROM events WHERE run=? ORDER BY turn,actor", (rid,)
+                )
+            ]
+            ledger = dict(
+                db.execute(
+                    """SELECT count(*) requests,coalesce(sum(units),0) spent,
+                count(*)-count(units) pending FROM attempts WHERE run=?""",
+                    (rid,),
+                ).fetchone()
+            )
+            return dict(
+                **run,
+                round=cursor,
+                task=task,
+                initial=state["initial"],
+                timeline=timeline,
+                steps=state["steps"],
+                graph_steps=0,
+                best=state["best"],
+                ledger=ledger,
+                events=list(self.records(db, rid, cursor)),
+            )

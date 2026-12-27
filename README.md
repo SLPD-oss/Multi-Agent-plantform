@@ -1,0 +1,61 @@
+# Agent Lab · 多智能体实验室
+
+**v0.1.0　M0 单机离线版**　[更新报告](reports/0.1.0/update.md) · [问题修复报告](reports/0.1.0/fixes.md) · [验收记录](reports/0.1.0/verification.txt)
+
+用 Claude Office 的像素办公室观察一组没有预设职位的成员。单击工位查看某一轮实际收到的信息、提交的动作及回执。第一套任务是六人三仓配送，另附一个序列排序任务，用于验证场景可替换。
+
+![六人配送示例在第 3 轮暂停，右侧显示成员行动和模拟额度](docs/screenshots/office.png)
+
+**当前成员按固定脚本行动，适合检验实验流程。** 没有模型权重、真实 API 调用、训练或资金支出。样例不能用于推断真实智能体自主分工、领导形成或论文效应。
+
+## 本机运行
+
+使用 [uv](https://docs.astral.sh/uv/getting-started/installation/) 和 Python 3.12。首次安装依赖需要联网。Windows PowerShell、macOS 终端和 Linux 终端均可在仓库根目录执行下列命令。
+
+```sh
+uv python install 3.12
+uv sync --frozen
+uv run --frozen --offline python -m app
+```
+
+浏览器打开 [本机实验室](http://127.0.0.1:8765/)。首次进入空库会建立一份独立的三轮示例，停在第 3 轮。刷新页面不会重新派发请求。按 Ctrl+C 关闭服务。
+
+- **看首轮**　打开「行动轨迹」，点击第 01 轮 A02。可看到 725 的可变运费、4 条线路的 72 启用费和总成本 797。再点「在验算页查看方案」检查矩阵。A04、A05 的档案争用应当同时被拒绝。
+- **新建实验**　选择 T1、T2、T3 或序列校准。新世界从第 0 轮开始，支持 1 至 6 名成员、1 至 100 轮、1 至 600 份模拟额度。可设置成员隔离、记忆窗口，以及固定、事件、混合调度。每个模拟请求占 1 份额度。
+- **推进和回放**　下方按钮依次为连续运行、单步和结束。运行时可暂停。速度只改变两轮间的间隔。拖动时间轴浏览已提交轮次，点击「返回最新」恢复控制。回放不自动暂停后台运行。结束后可回放和导出。
+- **核对异常**　已保存的回复在重试时复用。在途请求若中断且结果未知，系统会暂停。研究者确认核对后，每条未知请求计 1 份模拟额度并注明结果缺失，再单步补交。此规则只用于 M0 模拟账本。
+- **导出**　顶部「导出」下载完整运行的脱敏 ZIP。单独提供 `blind.csv` 给盲评人，整个 ZIP 含实验条件。初案、最佳成员提交和团队采纳分列。未出现有效提交或未开放采纳时该列留空。
+
+服务只监听本机，一个进程、一次推进一个世界。数据库默认保存在用户主目录的 `.agent-lab/lab.sqlite3`，其中含未脱敏研究者记录。关闭服务后备份整个目录。可用环境变量 `AGENT_LAB_DATA` 和 `AGENT_LAB_PORT` 指定其他目录或端口。不要将研究者接口暴露到公网上。
+
+## 验收与归档
+
+```sh
+uv run --frozen ruff check app tests scripts
+uv run --frozen ruff format --check app tests scripts
+uv run --frozen python -m pytest -q
+uv sync --frozen --group browser
+uv run --frozen --group browser playwright install chromium
+uv run --frozen --group browser python tests/browser_smoke.py
+```
+
+浏览器验收会启动临时服务和空数据库，拦截外部浏览器请求。若已有 Chromium，可设置 `AGENT_LAB_CHROMIUM` 为可执行文件路径，省去浏览器下载。可选的 `AGENT_LAB_SHOTS` 指向已建好的截图目录。
+
+两个本机独立导出包可在离线状态下核对并合并世界汇总。命令只生成新 CSV，相同运行且内容相同会去重，同一编号有差异时停止，保留两份源包。只处理可信来源的 M0 导出，摘要用于检查文件一致性。
+
+```sh
+uv run --frozen --offline python -m app.merge device-a.zip device-b.zip --output combined.csv
+```
+
+## 代码审阅
+
+| 入口 | 重点 |
+| --- | --- |
+| [场景与动作契约](app/core/contracts.py) · [场景注册](app/scenarios/__init__.py) | 配置冻结、五种动作、替换任务 |
+| [配送](app/scenarios/delivery.py) · [独立枚举测试](tests/test_delivery.py) | 运量限制、固定成本、基准校验 |
+| [世界](app/core/world.py) · [脚本](app/core/mock.py) | 谁能看到什么、同轮争用、模拟行动 |
+| [控制器](app/core/controller.py) · [SQLite 存储](app/core/store.py) | 暂停、幂等、请求结算、崩溃恢复 |
+| [API](app/api.py) · [NiceGUI 入口](app/__main__.py) · [交互组件](app/web/lab.js) | 创建、现场、成员检查、回放、试算 |
+| [导出](app/core/export.py) · [归档合并](app/merge.py) | 脱敏、盲评、重复与冲突判定 |
+
+工程设计见[白皮书 V1.0](docs/whitepaper-v1.0.md)与[架构设计说明书 V1.0](docs/architecture-v1.0.md)。更新要求见 [AGENTS.md](AGENTS.md)。办公室素材使用 [W17ant/Claude-Office](https://github.com/W17ant/Claude-Office) 默认原创场景和人物，详见[第三方许可](docs/third-party.md)。

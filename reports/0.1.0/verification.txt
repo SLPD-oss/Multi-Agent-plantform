@@ -1,0 +1,20 @@
+Agent Lab 0.1.0 · 本地验收记录
+从 Git 暂存区导出到空目录，使用已缓存的软件包。下列输出省略本机路径、会话标识和常规依赖列表。
+Linux x86_64 / Python 3.12.14 / uv 0.13.9 / pytest 9.2.0 / Ruff 0.17.8 / Playwright 1.66.1
+
+$ uv sync --offline --frozen --group browser
+Creating virtual environment at: .venv
+Installed 66 packages in 94ms
+$ uv run --offline --frozen --group browser ruff check app tests scripts
+All checks passed!
+$ uv run --offline --frozen --group browser ruff format --check app tests scripts
+20 files already formatted
+$ uv run --offline --frozen --group browser python -m pytest -q
+..........................                                               [100%]
+26 passed in 12.51s
+$ AGENT_LAB_CHROMIUM=/usr/bin/chromium uv run --offline --frozen --group browser python tests/browser_smoke.py
+PASS 156.0.8078.79 六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏，外部请求 0
+
+浏览器按请求地址限制为本机服务。该项只证明浏览器验收期间没有外部资源请求。
+已与登记的上游提交逐文件比较，13 份默认场景素材字节一致。
+本记录不含 Windows、macOS 或 GitHub Actions 的实测结果。
