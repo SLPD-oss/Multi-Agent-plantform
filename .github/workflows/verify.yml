@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# GitHub 的 Windows 运行器向管道写入时可能默认采用非 Unicode 编码。
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
 jobs:
   verify:
     strategy:
@@ -16,11 +21,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: 检查本次发布的两份报告
