@@ -100,6 +100,18 @@ def window(base, report=None):
             checks.append("members")
             wait_for("Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)")
             checks.append("assets")
+            # 在最终安装包中核对 5 条历史公开留言，以及 WebKit/WebView2 对会议室图片的解码。
+            win.evaluate_js("document.querySelector('.wall').click()")
+            wait_for("document.querySelectorAll('.board-list .paper').length === 5")
+            checks.append("board")
+            win.evaluate_js("document.querySelector('.dialog .close').click()")
+            wait_for("!document.querySelector('.dialog')")
+            win.evaluate_js("document.querySelector('.rooms button:last-child').click()")
+            wait_for("document.querySelectorAll('.attendees button').length === 6")
+            wait_for("Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)")
+            checks.append("meeting")
+            win.evaluate_js("document.querySelector('.rooms button:first-child').click()")
+            wait_for("document.querySelectorAll('.rowbtn').length === 6")
             win.evaluate_js("document.querySelector('.playbar .transport').click()")
             wait_for("document.querySelector('.meter')?.textContent.includes('24 ')")
             checks.append("step")
@@ -114,5 +126,5 @@ def window(base, report=None):
     webview.start(
         func=verify if report else None, gui="edgechromium" if sys.platform == "win32" else "cocoa"
     )
-    if report and checks != ["members", "assets", "step", "export"]:
+    if report and checks != ["members", "assets", "board", "meeting", "step", "export"]:
         raise RuntimeError("桌面窗口验收未通过")

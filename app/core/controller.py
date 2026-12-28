@@ -72,7 +72,7 @@ class Controller:
     async def advance(self, rid):
         self.busy.add(rid)
         try:
-            run, state = self.store.snapshot(rid)
+            run, state = self.store.snapshot(rid, prepare=True)
             cfg = Config(**run["config"])
             scene = scene_for(cfg.case)
             world = World(cfg, scene, state)

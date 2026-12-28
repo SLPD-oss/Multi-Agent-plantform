@@ -1,6 +1,7 @@
 """真实本机界面冒烟验收。使用临时数据库和端口，所有非本机浏览器请求都会被拦截并判失败。"""
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -58,7 +59,7 @@ def exercise(base: str, tmp: Path):
         page.get_by_text("验算方案", exact=True).click()
         expect(page.locator(".estimate")).to_contain_text("第 1 行第 1 列")
         page.get_by_text("恢复初案").click()
-        page.get_by_text("返回最新", exact=False).click()
+        page.locator(".playbar").get_by_text("返回最新", exact=False).click()
         page.locator("nav button").first.click()
         page.locator(".back").click()
         page.get_by_label("查看 A06").click()
@@ -88,7 +89,7 @@ def exercise(base: str, tmp: Path):
         info.value.save_as(tmp / "archive.zip")
         with ZipFile(tmp / "archive.zip") as z:
             assert len(z.read("events.jsonl").splitlines()) == 12
-        page.get_by_text("返回最新", exact=False).click()
+        page.locator(".playbar").get_by_text("返回最新", exact=False).click()
         page.get_by_label("结束实验").click()
         page.get_by_text("确认结束").click()
         expect(page.locator(".phase")).to_contain_text("已结束")
@@ -97,12 +98,68 @@ def exercise(base: str, tmp: Path):
         page.get_by_title("切换实验").click()
         page.locator(".runitem").last.click()
         expect(page.locator(".phase")).to_contain_text("03")
+        # 场景动画、历史巡视与切换视角不能增加请求。末尾回到示例，避免更改导出基线。
+        page.set_viewport_size({"width": 1440, "height": 900})
+        if page.get_by_title("日间场景").count():
+            page.get_by_title("日间场景").click()
+        page.locator(".person.walking").first.wait_for(timeout=10000)
+        expect(page.locator(".person.walking img.body-art").first).to_have_attribute(
+            "src", re.compile(r"walk[1-4]\.webp$")
+        )
+        expect(page.locator(".person.speaking")).to_have_count(1, timeout=10000)
+        page.get_by_title("暂停人物动画").click()
+        expect(page.locator(".meter")).to_contain_text("18 次请求")
+        expect(page.locator(".person.seated")).to_have_count(4)
+        expect(page.locator(".caption")).to_be_visible()
+        capture("AgentLab-Conversation.png")
+        page.get_by_label("公共留言板").click()
+        expect(page.locator(".paper")).to_have_count(5)
+        expect(page.locator(".board-list")).to_contain_text("回复")
+        capture("AgentLab-Board.png")
+        page.get_by_label("公共留言", exact=True).fill("请核对当前供需。")
+        page.get_by_text("发布留言", exact=True).click()
+        expect(page.locator(".paper").first).to_contain_text("请核对当前供需。")
+        page.keyboard.press("Escape")
+        page.get_by_label("查看 A02").click()
+        page.locator(".assign").click()
+        page.get_by_label("单独任务", exact=True).fill("单独验算备选方案")
+        page.get_by_text("发送任务", exact=True).click()
+        expect(page.locator(".detail")).to_contain_text("待投递")
+        page.get_by_label("单步").click()
+        expect(page.locator(".detail")).to_contain_text("提交验算")
+        expect(page.locator(".detail")).to_contain_text("请核对当前供需。")
+        page.locator(".rooms button").last.click()
+        expect(page.locator(".room")).to_have_attribute("src", "/assets/office/meeting-room-day.webp")
+        expect(page.locator(".person.seated")).to_have_count(6)
+        expect(page.locator(".allowance")).to_contain_text("96")
+        page.get_by_label("集体任务").fill("比较三仓配送方案，核对运费和线路数量。")
+        page.get_by_label("召集会议").click()
+        page.locator(".deliberate .primary").click()
+        expect(page.locator(".speech")).to_have_count(6)
+        expect(page.locator(".speech").first).to_contain_text("可变运费")
+        page.mouse.move(20, 40)
+        capture("AgentLab-Meeting.png")
+        page.locator(".deliberate .primary").click()
+        expect(page.locator(".speech")).to_have_count(12)
+        expect(page.locator(".speech").first).to_contain_text("补充对比")
+        page.locator(".speech .accent").first.click()
+        page.get_by_text("确认采纳", exact=True).click()
+        expect(page.locator(".minutes")).to_contain_text("已确认方案")
+        page.locator(".minutes .accent").click()
+        expect(page.locator(".estimate")).to_contain_text("785")
+        page.locator("nav button").first.click()
+        page.locator(".rooms button").first.click()
+        expect(page.locator(".meter")).to_contain_text("36 次请求")
+        page.get_by_label("公共留言板").click()
+        expect(page.locator(".board-list")).not_to_contain_text("单独验算备选方案")
+        expect(page.locator(".board-list")).not_to_contain_text("补充对比")
+        page.keyboard.press("Escape")
         assert not external, external
         assert not errors, errors
         print(
             "PASS",
             browser.version,
-            "六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏，外部请求 0",
+            "六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏、走动、留言、个人任务、会议定案，外部请求 0",
         )
         browser.close()
 

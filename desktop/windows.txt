@@ -2,7 +2,11 @@ Agent Lab · 多智能体实验室  |  Windows x64
 
 1. 将压缩包全部解压，双击 AgentLab-Setup-x64.exe。安装到当前用户目录，不需要安装 Python。
 2. 按 Next、Install、Finish 完成安装。也可以从开始菜单搜索 Agent Lab。
-3. 首次打开为六人配送示例，已暂停在第 3 轮。点选工位查看行动，点「新建实验」从零开始。
+3. 首次打开为六人配送示例，已暂停在第 3 轮。点选小人查看行动或单独布置任务。
+4. 点击门旁「留言板」查看交流。底部切到「会议室」，输入集体任务后召集会议。
+5. 点击「征集意见」推进一轮，可继续讨论。选用提案后请确认采纳，记录会保存在会议室。
+
+升级前请退出旧版并备份数据目录。打开旧库会保留历史记录。
 
 本版适用于 Windows 11 x64。界面使用 Microsoft Edge WebView2 运行时，Windows 11 通常已附带。
 若缺失，请从微软官网下载 https://developer.microsoft.com/microsoft-edge/webview2/

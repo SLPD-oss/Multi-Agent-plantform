@@ -8,7 +8,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response
 
 from app import __version__
-from app.core.contracts import Command, Config, Conflict, Strict
+from app.core.contracts import Command, Config, Conflict, Direction, Strict
 from app.core.controller import Controller
 from app.core.export import archive
 from app.core.store import Store
@@ -91,6 +91,10 @@ def create_api(path: Path, demo=False):
     @api.post("/api/runs/{rid}/commands")
     async def command(rid: str, cmd: Command):
         return await controller.command(rid, cmd)
+
+    @api.post("/api/runs/{rid}/directions")
+    async def issue(rid: str, cmd: Direction):
+        return store.issue(rid, cmd)
 
     @api.post("/api/runs/{rid}/check")
     async def check(rid: str, trial: Trial):

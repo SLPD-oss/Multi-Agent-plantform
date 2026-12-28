@@ -15,6 +15,8 @@ def initial_state():
 
 def eligible(config: Config, view: dict) -> bool:
     turn = view["round"]
+    if any(k in view for k in ("assignment", "meeting", "decision")):
+        return True
     if turn == 1 or config.schedule == "fixed" or (config.schedule == "hybrid" and turn % 5 == 0):
         return True
     # 唤醒仅依赖已经投递给本人的事件，避免其他人的私有操作形成旁路信号。
@@ -46,12 +48,21 @@ class Member(mesa.Agent):
             for p in state["posts"]
             if p["round"] >= turn - 2 and (not cfg.isolation or self.actor == p["actor"])
         ]
+        # 研究者指令与上一轮已提交事件合并，单独任务只投给收件人。
+        box = self.model.inbox
+        extra = {k: box[k] for k in ("meeting", "decision") if k in box}
+        if self.actor in box.get("direct", {}):
+            extra["assignment"] = {"text": box["direct"][self.actor]}
+        posts.extend(box.get("bulletins", []))
         return deepcopy(
             {
                 "actor": self.actor,
                 "round": turn,
                 "task": state["task"],
-                "tools": ["POST", "NOTE", "SAVE", "TEST", "WAIT"],
+                "tools": ["SPEAK", "WAIT"]
+                if "meeting" in extra
+                else ["POST", "NOTE", "SAVE", "TEST", "WAIT"],
+                **extra,
                 "scope": self.model.scope(self.actor),
                 "posts": posts,
                 "notes": notes[-800:],
@@ -65,6 +76,7 @@ class World(mesa.Model):
     def __init__(self, cfg: Config, scene: Scene, snapshot: dict):
         super().__init__(rng=0)
         self.cfg, self.scene, self.state = cfg, scene, deepcopy(snapshot)
+        self.inbox = self.state.pop("_inbox", {})
         self.steps = snapshot["steps"]
         self.members = [Member(self, f"A{i:02}") for i in range(1, cfg.members + 1)]
 
@@ -77,14 +89,34 @@ class World(mesa.Model):
     def _validate(self, event):
         # 格式中不接收 actor 或 round，身份只能由调度器提供。
         try:
-            action = ACTION.validate_python(event["raw"]).model_dump()
+            action = ACTION.validate_python(event["raw"]).model_dump(exclude_unset=True)
         except ValidationError:
             event.update(status="invalid", error="动作格式无效或含越权字段")
             return
         event["action"] = action
-        if action["kind"] == "TEST":
+        meeting = self.inbox.get("meeting")
+        if (meeting and action["kind"] not in ("SPEAK", "WAIT")) or (
+            not meeting and action["kind"] == "SPEAK"
+        ):
+            event.update(status="invalid", error="当前频道不允许该动作")
+            return
+        if action.get("reply"):
+            peer = action["reply"]
+            if (
+                self.scope(event["actor"]) != "shared"
+                or peer == event["actor"]
+                or not any(
+                    p["actor"] == peer for p in self.state["posts"] + self.inbox.get("bulletins", [])
+                )
+            ):
+                event.update(status="invalid", error="回复对象未在可见留言中出现")
+                return
+        if action["kind"] in ("TEST", "SPEAK"):
             try:
                 event["result"] = self.scene.check(action["plan"])
+                if action["kind"] == "SPEAK":
+                    event["meeting"] = meeting["id"]
+                    event["result"]["score"] = self.scene.score(event["result"])
             except ValueError as exc:
                 event.update(status="invalid", error=str(exc))
         elif action["kind"] == "SAVE":

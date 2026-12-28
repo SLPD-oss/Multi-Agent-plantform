@@ -7,7 +7,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from app import __version__
-from app.core.contracts import Command, Config, Conflict
+from app.core import collaboration
+from app.core.contracts import Command, Config, Conflict, Direction
 from app.core.world import initial_state
 from app.scenarios import scene_for
 
@@ -15,6 +16,9 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs(
  id TEXT PRIMARY KEY, config TEXT NOT NULL, phase TEXT NOT NULL, turn INTEGER DEFAULT 0,
  version INTEGER DEFAULT 0, fault TEXT
+);
+CREATE TABLE IF NOT EXISTS directions(
+ run TEXT REFERENCES runs(id), id INTEGER, turn INTEGER, body TEXT, PRIMARY KEY(run,id)
 );
 CREATE TABLE IF NOT EXISTS faults(
  run TEXT REFERENCES runs(id), turn INTEGER, code TEXT
@@ -114,10 +118,19 @@ class Store:
             raise KeyError("此轮尚未提交")
         return json.loads(row[0])
 
-    def snapshot(self, rid):
+    def issue(self, rid, cmd: Direction):
+        with self.db(True) as db:
+            collaboration.issue(db, self._run(db, rid), cmd)
+            return self._run(db, rid)
+
+    def snapshot(self, rid, *, prepare=False):
         with self.db() as db:
             run = self._run(db, rid)
-            return run, self.frame(db, rid, run["turn"])
+            frame = self.frame(db, rid, run["turn"])
+            if prepare:
+                panel = collaboration.project(db, run, run["turn"])
+                frame["_inbox"] = collaboration.inbox(panel, run["turn"])
+            return run, frame
 
     def command(self, rid, cmd: Command, busy: bool):
         with self.db(True) as db:
@@ -302,6 +315,7 @@ class Store:
                 task=task,
                 initial=state["initial"],
                 timeline=timeline,
+                collaboration=collaboration.project(db, run, cursor),
                 steps=state["steps"],
                 graph_steps=0,
                 best=state["best"],

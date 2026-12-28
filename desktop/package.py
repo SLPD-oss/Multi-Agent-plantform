@@ -31,7 +31,8 @@ def verify(exe: Path, temp: Path):
         if (
             proc.returncode
             or not report.exists()
-            or json.loads(report.read_text(encoding="utf-8")) != ["members", "assets", "step", "export"]
+            or json.loads(report.read_text(encoding="utf-8"))
+            != ["members", "assets", "board", "meeting", "step", "export"]
         ):
             raise RuntimeError("安装后的桌面程序验收未通过")
     finally:
@@ -43,7 +44,7 @@ def verify(exe: Path, temp: Path):
                 print("::error::Window check stopped at " + result[:300])
         else:
             print("::error::Native window did not return a check file")
-    print("PASS native desktop, six members, assets, round four, ZIP with 24 records")
+    print("PASS native desktop, six members, assets, board, meeting, round four, ZIP with 24 records")
 
 
 def windows(temp: Path):

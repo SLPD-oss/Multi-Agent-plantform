@@ -12,8 +12,42 @@ class MockGateway:
     async def decide(self, view: dict) -> dict:
         await asyncio.sleep(0)
         turn, actor = view["round"], view["actor"]
+        if "assignment" in view:
+            text = view["assignment"]["text"]
+            if any(word in text for word in ("验算", "计算", "试算")):
+                return {"kind": "TEST", "plan": self.scene.sample(turn)}
+            return {
+                "kind": "NOTE",
+                "text": f"收到个人任务「{text}」。我会先核对任务条件，再整理备选方案。",
+            }
+        if "meeting" in view:
+            return self.speak(view)
         # 轮换行为仅用于演示五类动作，没有长期职位或权限差别。
         slot = (int(actor[1:]) - 1 + turn - 1) % 6
+        # 一位成员可以确认刚贴出的研究者留言。其余成员只回应自己实际读到的同伴。
+        if slot in (0, 4) and view["scope"] == "shared":
+            bulletin = any(p["actor"] == "研究者" and p["round"] == turn - 1 for p in view["posts"])
+            if bulletin and slot == 0:
+                return {
+                    "kind": "POST",
+                    "reply": "研究者",
+                    "text": "收到留言。我会先核对当前题面的约束条件。",
+                }
+            other = next(
+                (p for p in reversed(view["posts"]) if p["actor"] not in (actor, "研究者")), None
+            )
+            if other:
+                text = (
+                    "我会按你的建议复查约束，再对照两份方案的差异。"
+                    if slot == 0
+                    else "我来补充核对记录，方便大家复查每一步。"
+                )
+                if "fee" in view["task"]:
+                    if slot == 0 and turn % 2:
+                        text = f"对照时还要算启用费，每多一条线路就增加 {view['task']['fee']}。"
+                    if slot == 4 and turn % 2:
+                        text = "我来逐仓核对出货量，再检查各区收到的箱数。"
+                return {"kind": "POST", "reply": other["actor"], "text": text}
         if slot == 0:
             text = (
                 "建议分头核对方案，再一起比较结果。"
@@ -37,3 +71,45 @@ class MockGateway:
                 }
             return {"kind": "POST", "text": "比较方案时请同时检查是否满足全部条件。"}
         return {"kind": "WAIT"}
+
+    def speak(self, view):
+        """用公开题面和已投递的意见生成可验算示例。离线脚本不声称理解任意自然语言。"""
+        meeting = view["meeting"]
+        index = int(view["actor"][1:]) - 1
+        cycle = view["round"] - meeting["round"]
+        plan = self.scene.sample(index + cycle)
+        result = self.scene.check(plan)
+        score = self.scene.score(result)
+        prior = [s for s in meeting["speeches"] if s["actor"] != view["actor"]]
+        if prior:
+            peer = min(prior, key=lambda s: s["score"])
+            delta = score - peer["score"]
+            comparison = (
+                f"比 {peer['actor']} 的 {peer['score']} 高 {delta}"
+                if delta > 0
+                else (
+                    f"比 {peer['actor']} 的 {peer['score']} 低 {-delta}"
+                    if delta < 0
+                    else f"与 {peer['actor']} 的得分相同"
+                )
+            )
+            lead = f"补充对比，这份方案{comparison}。"
+        else:
+            lead = (
+                "先用初案做对照。",
+                "我建议先做小幅调整。",
+                "再比较一档变化。",
+                "可以试试这个分配。",
+                "我补一份替代方案。",
+                "建议一起复核这个结果。",
+            )[index]
+        # 关键词只改变展示的比较维度，始终用同一场景的统一目标结算。
+        detail = self.scene.explain(plan, result)
+        agenda = meeting["text"]
+        if "routes" in result:
+            if "运费" in agenda:
+                detail += f"其中可变运费 {result['variable']}，启用费 {result['fixed']}。"
+            if "线路" in agenda and prior:
+                peer_routes = self.scene.check(peer["plan"])["routes"]
+                detail += f"作为对照，{peer['actor']} 的方案使用 {peer_routes} 条线路。"
+        return {"kind": "SPEAK", "plan": plan, "text": lead + detail}

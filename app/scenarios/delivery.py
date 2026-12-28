@@ -67,3 +67,9 @@ class Delivery:
 
     def score(self, receipt):
         return receipt["total"]
+
+    def explain(self, plan, result):
+        return (
+            f"北仓向甲区发 {plan[0][0]} 箱、乙区发 {plan[0][1]} 箱。"
+            f"启用 {result['routes']} 条线路，总成本 {result['total']}。"
+        )

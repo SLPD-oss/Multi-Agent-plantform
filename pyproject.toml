@@ -1,6 +1,6 @@
 [project]
 name = "agent-lab"
-version = "0.2.0"
+version = "0.3.0"
 description = "多智能体实验大基底 · 单机实验室"
 requires-python = ">=3.12,<3.13"
 dependencies = [

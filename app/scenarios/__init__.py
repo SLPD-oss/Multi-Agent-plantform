@@ -24,6 +24,9 @@ class Sequence:
             raise ValueError("必须恰好使用 1、2、3 各一次")
         return {"inversions": sum(x > y for i, x in enumerate(plan) for y in plan[i + 1 :])}
 
+    def explain(self, plan, result):
+        return f"按 {'、'.join(map(str, plan))} 排列，逆序对有 {result['inversions']} 个。"
+
     def score(self, receipt):
         return receipt["inversions"]
 

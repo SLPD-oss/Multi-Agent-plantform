@@ -7,6 +7,7 @@ from uuid import NAMESPACE_URL, uuid5
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from app import __version__
+from app.core.collaboration import directions
 from app.core.store import Store, encode
 
 
@@ -40,10 +41,12 @@ def archive(store: Store, rid: str) -> bytes:
         state = store.frame(db, rid, run["turn"])
         initial = state["initial_score"]
         best = state["best"]
+        orders = directions(db, rid, run["turn"])
+        selected = next((o for o in reversed(orders) if o["op"] == "decide"), None)
         sample = uuid5(NAMESPACE_URL, rid).hex[:16]
         conditions = {
             "source": "mock",
-            "intervention": False,
+            "intervention": bool(orders),
             "case": cfg["case"],
             "members": cfg["members"],
             "isolation": cfg["isolation"],
@@ -61,6 +64,7 @@ def archive(store: Store, rid: str) -> bytes:
                     "run": rid,
                     "config": config,
                     "task": state["task"],
+                    "directions": scrub(orders),
                 }
             ),
         )
@@ -74,7 +78,9 @@ def archive(store: Store, rid: str) -> bytes:
                 # 未通过判定的任意载荷不进入导出，以免夹带个人信息。
                 if e["status"] != "ok":
                     e["action"] = {"kind": e.get("action", {}).get("kind")}
-                stream.write((encode(dict(**scrub(e), **conditions)) + "\n").encode())
+                # 轮后指令从下一轮起生效，不能把早先记录标为已干预。
+                tags = {**conditions, "intervention": bool(orders and e["round"] > orders[0]["round"])}
+                stream.write((encode(dict(**scrub(e), **tags)) + "\n").encode())
         ledger = [
             dict(row)
             for row in db.execute(
@@ -105,7 +111,7 @@ def archive(store: Store, rid: str) -> bytes:
                         member_best=best["score"] if best else None,
                         best_actor=best["actor"] if best else None,
                         best_round=best["round"] if best else None,
-                        adopted=None,
+                        adopted=selected["choice"]["score"] if selected else None,
                     )
                 ]
             ),

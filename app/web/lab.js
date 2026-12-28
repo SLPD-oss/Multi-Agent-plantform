@@ -7,6 +7,72 @@ const seats = [
   ['Frontend-dev-1', 41.5, 75, 'left', '#8be3ca'],
   ['employee-3', 63, 79, 'left', '#ffab8c'],
 ];
+// 坐标以脚底为锚点。会议桌前后交替排座，小规模实验也会隔桌相对。
+const places = [
+  [33.3, 64.4],
+  [46.5, 74.1],
+  [41.3, 58.9],
+  [54.8, 68.4],
+  [49.2, 53.5],
+  [63, 62.6],
+];
+// 绕开两排工位的走道。去程和返程共用路线，沿线段长度分配时间，拐弯时不会跳帧。
+const aisles = [
+  [
+    [29, 56],
+    [36, 59],
+  ],
+  [[50, 54]],
+  [
+    [68, 62],
+    [61, 63],
+  ],
+  [
+    [17, 62],
+    [24, 56],
+    [35, 58],
+  ],
+  [
+    [44, 71],
+    [44, 65],
+  ],
+  [
+    [66, 74],
+    [64, 67],
+    [58, 64],
+  ],
+];
+function walk(path, progress) {
+  const lengths = path.slice(1).map(([x, y], i) => Math.hypot(x - path[i][0], (y - path[i][1]) * 0.75));
+  let offset = lengths.reduce((a, b) => a + b, 0) * progress;
+  let i = 0;
+  while (i < lengths.length - 1 && offset > lengths[i]) offset -= lengths[i++];
+  const [x, y] = path[i],
+    dx = path[i + 1][0] - x,
+    dy = path[i + 1][1] - y;
+  const t = offset / lengths[i];
+  return { x: x + dx * t, y: y + dy * t, rear: dy < 0, right: dx > 0, walking: true };
+}
+
+// 选择两条公开留言的作者。新版优先使用回复关系，旧版只展示共同参与者，不补写回复。
+function participants(board, cycle) {
+  const posts = board.filter((p) => p.actor !== '研究者').reverse();
+  const pairs = posts.filter((p) => p.reply && p.reply !== '研究者');
+  if (pairs.length) {
+    const p = pairs[cycle % Math.min(4, pairs.length)];
+    return [posts.find((q) => q.actor === p.reply && q.round < p.round), p].filter(Boolean);
+  }
+  return posts.filter((p, i) => posts.findIndex((q) => q.actor === p.actor) === i).slice(0, 2);
+}
+function character(row, pose, frame) {
+  const base = '/assets/office/' + row.sprite;
+  let src = pose.rear ? base + '-rear-left.png' : row.photo;
+  if (pose.walking)
+    src = base + (pose.rear ? '-rear' : '-front') + '-left-walk' + ((frame % 4) + 1) + '.webp';
+  // 上游朝向按角色自己的左右命名；背向步行动画的原帧面向屏幕左侧。
+  const sourceRight = pose.walking ? !pose.rear : pose.rear || row.face === 'left';
+  return { ...row, ...pose, src, flip: sourceRight !== pose.right };
+}
 const decor = [
   ['snake-plant', 43, 38, 5.2],
   ['printer', 85, 57, 7.3],
@@ -15,6 +81,7 @@ const decor = [
   ['snake-plant', 73.2, 72.7, 4.8],
 ];
 const actions = {
+  SPEAK: ['会议发言', 'forum', '#83e6c7'],
   POST: ['发布消息', 'chat_bubble_outline', '#89bcff'],
   TEST: ['提交验算', 'calculate', '#73dfc1'],
   NOTE: ['私人笔记', 'edit_note', '#e7b478'],
@@ -67,6 +134,13 @@ export default {
   data() {
     return {
       state: null,
+      figures: [],
+      line: null,
+      room: 'office',
+      motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      agenda: '',
+      message: '',
+      proposal: null,
       runs: [],
       tab: 0,
       selected: null,
@@ -95,6 +169,60 @@ export default {
     };
   },
   computed: {
+    social() {
+      return this.state.collaboration;
+    },
+    meeting() {
+      return this.social.meetings.at(-1);
+    },
+    opened() {
+      return !!this.meeting && !this.meeting.outcome;
+    },
+    conference() {
+      return this.room === 'meeting';
+    },
+    closedMeetings() {
+      return this.social.meetings.filter((m) => m.outcome).reverse();
+    },
+    orderedSpeeches() {
+      return this.opened ? this.meeting.speeches.slice().sort((a, b) => b.round - a.round) : [];
+    },
+    latestSpeeches() {
+      return this.orderedSpeeches.filter((s) => s.round === this.state.round);
+    },
+    pending() {
+      return this.social.assignments.filter((t) => t.round === this.state.round);
+    },
+    personal() {
+      return this.social.assignments.filter((t) => t.target === this.selected).reverse();
+    },
+    canAssign() {
+      return (
+        this.canRun &&
+        !this.opened &&
+        this.selected &&
+        this.remaining >= Number(this.selected.slice(1)) &&
+        !this.pending.some((t) => t.target === this.selected)
+      );
+    },
+    canFinish() {
+      return (
+        !this.loading && !this.history && this.opened && (this.canRun || this.state.phase === 'done')
+      );
+    },
+    metric() {
+      return this.isDelivery ? '总成本' : '逆序对';
+    },
+    remaining() {
+      return this.cfg.budget - this.state.ledger.requests;
+    },
+    lockReason() {
+      if (this.history) return '历史回放中，返回最新后可操作。';
+      if (this.state.phase === 'done') return '实验已结束。';
+      if (!this.remaining) return '模拟额度已用完。';
+      if (!this.canRun) return '请先暂停实验。';
+      return '';
+    },
     cfg() {
       return this.state.config;
     },
@@ -104,6 +232,7 @@ export default {
         let event = this.state.events[i] || { actor, status: 'ready' };
         return {
           actor,
+          sprite,
           x,
           y,
           face,
@@ -170,6 +299,13 @@ export default {
       const last = localStorage.getItem('agent-lab-last');
       await this.openRun(this.runs.find((r) => r.id === last)?.id || this.runs[0].id);
       // 轮询只检查版本变化。刷新或多开页面都不会生成动作。
+      // 预热本地帧，首次起步时不等待磁盘加载。
+      for (const [sprite] of seats)
+        for (const dir of ['front', 'rear'])
+          for (let f = 1; f <= 4; f++) {
+            new Image().src = '/assets/office/' + sprite + '-' + dir + '-left-walk' + f + '.webp';
+          }
+      this.motionTimer = setInterval(() => this.animate(), 100);
       this.timer = setInterval(() => this.poll(), 650);
     } catch (e) {
       this.warn(e);
@@ -177,10 +313,137 @@ export default {
   },
   beforeUnmount() {
     clearInterval(this.timer);
+    clearInterval(this.motionTimer);
     clearTimeout(this.notice);
     window.removeEventListener('keydown', this.keys);
   },
   methods: {
+    // 仅渲染工位与走动。动画没有网络写入，不调用网关，轮次只由底栏或讨论按钮推进。
+    animate(reset = false) {
+      if (reset) {
+        this.frame = 0;
+        this.cycle = 0;
+        this.pair = null;
+      }
+      if (!this.state || (!reset && (!this.motion || document.hidden || this.tab !== 0 || this.modal)))
+        return;
+      const frame = this.frame++,
+        t = frame % 166;
+      if (!this.pair || t === 0) {
+        const peers = participants(this.social.board, this.cycle);
+        this.dialogue = peers;
+        const ids =
+          peers.length === 2
+            ? peers.map((p) => p.actor)
+            : [this.rows[this.cycle % this.rows.length].actor];
+        this.pair = ids.sort((a, b) => this.byId(a).x - this.byId(b).x);
+        this.cycle++;
+      }
+      // 静坐时只保留 CSS 呼吸动作，避免每帧重绘整份会议记录。
+      if (
+        !reset &&
+        (this.conference ? frame % 32 !== 0 : t > 136 || t < 14 || (t > 52 && t < 98 && t !== 75))
+      )
+        return;
+      const speeches = this.latestSpeeches;
+      const speaker = speeches.length ? speeches[Math.floor(frame / 32) % speeches.length] : null;
+      const talking = this.dialogue.length === 2 && t >= 52 && t < 98;
+      this.line = this.conference ? speaker : talking ? this.dialogue[t < 75 ? 0 : 1] : null;
+      this.figures = this.rows.map((r, i) => {
+        if (this.conference) {
+          const [x, y] = places[i],
+            rear = i % 2 === 1;
+          return character(
+            r,
+            {
+              x,
+              y,
+              rear,
+              right: !rear,
+              sitting: true,
+              talk: speaker?.actor === r.actor && this.opened,
+              depth: rear ? 600 : 400,
+            },
+            frame,
+          );
+        }
+        const seat = { x: r.x, y: r.y, right: r.face === 'right', rear: true, sitting: true };
+        const side = this.pair.indexOf(r.actor);
+        if (side < 0 || t < 14 || t >= 136) return character(r, seat, frame);
+        const chatting = this.pair.length === 2;
+        const end = chatting ? [side ? 54 : 46, side ? 62 : 60] : [50, 60];
+        const path = [[r.x, r.y], ...aisles[i], end];
+        const duration = Math.min(
+          38,
+          Math.max(17, Math.round(Math.hypot(end[0] - r.x, end[1] - r.y) * 1.45)),
+        );
+        let pose;
+        if (t < 52 - duration || t >= 98 + duration) pose = seat;
+        else if (t < 52) pose = walk(path, 1 - (52 - t) / duration);
+        else if (t >= 98) pose = walk(path.reverse(), (t - 98) / duration);
+        else
+          pose = {
+            x: end[0],
+            y: end[1],
+            right: side === 0,
+            rear: !chatting,
+            talk: this.line?.actor === r.actor,
+          };
+        return character(r, pose, frame);
+      });
+    },
+    byId(actor) {
+      return this.rows.find((r) => r.actor === actor);
+    },
+    switchRoom(room) {
+      this.room = room;
+      this.selected = null;
+      this.zoom = 1;
+      this.animate(true);
+      this.$refs.panel?.scrollTo(0, 0);
+    },
+    compose(modal, proposal = null) {
+      this.proposal = proposal;
+      this.message = proposal ? '采用 ' + proposal.actor + ' 的第 ' + proposal.round + ' 轮方案。' : '';
+      this.modal = modal;
+      this.$nextTick(() => this.$refs.message?.focus({ preventScroll: true }));
+    },
+    // 弹窗中的草稿不进入成员视图。提交成功后重新读库，失败时允许研究者修正重试。
+    async issue(op) {
+      if (this.loading || this.history) return;
+      this.loading = true;
+      const { id, version } = this.state;
+      const body = {
+        op,
+        version,
+        key: crypto.randomUUID(),
+        text: (op === 'meet' ? this.agenda : this.message).trim(),
+      };
+      if (op === 'assign') body.target = this.selected;
+      if (op === 'decide') body.proposal = this.proposal.seq;
+      if (op === 'close' && !body.text) body.text = '本次未采纳方案。';
+      try {
+        await request(urlFor(id) + '/directions', body);
+        await this.read(id);
+        if (op === 'meet') this.agenda = '';
+        if (op !== 'board') this.modal = '';
+        this.message = '';
+        this.$nextTick(() => {
+          this.$refs.board?.scrollTo(0, 0);
+          this.$refs.panel?.scrollTo(0, 0);
+        });
+      } catch (e) {
+        this.warn(e);
+      } finally {
+        this.loading = false;
+      }
+    },
+    showPlan(s) {
+      this.planSource = '会议提案 · ' + s.actor + ' · 第 ' + s.round + ' 轮';
+      this.plan = copy(s.plan);
+      this.tab = 2;
+      this.check();
+    },
     label,
     pad,
     urlFor,
@@ -213,8 +476,17 @@ export default {
       this.history = round !== null && round !== data.turn;
       if (reset) {
         this.selected = null;
+        this.room = 'office';
+        this.agenda = '';
+        this.proposal = null;
+        this.message = '';
         this.tab = 0;
         this.resetPlan();
+      }
+      if (reset || this.history || !this.active || !this.motion || this.conference) this.animate(true);
+      else {
+        // 连续推进时沿用路径，但工牌立刻切换到新一轮已提交的动作。
+        this.figures = this.figures.map((f, i) => ({ ...f, tag: this.rows[i].tag }));
       }
       localStorage.setItem('agent-lab-last', id);
     },
@@ -381,20 +653,39 @@ export default {
             <div class="subline">{{cfg.case}} · {{state.task.name}}<span>/</span>{{cfg.isolation?'成员隔离':'开放交流'}}</div>
           </div>
           <div class="viewtools floating">
-            <button :class="{accent:tags}" title="切换成员标签" aria-label="成员标签" @click="tags=!tags"><i class="material-icons">badge</i></button>
+            <button :class="{accent:motion}" :title="motion?'暂停人物动画':'开启动画'" @click="motion=!motion"><i class="material-icons">{{motion?'directions_walk':'accessibility'}}</i></button>
+            <button :class="{accent:tags}"  title="切换成员标签" aria-label="成员标签" @click="tags=!tags"><i class="material-icons">badge</i></button>
             <button :title="night?'日间场景':'夜间场景'" @click="night=!night"><i class="material-icons">{{night?'light_mode':'dark_mode'}}</i></button>
           </div>
           <div class="stage" :style="{transform:'translate(-50%,-50%) scale('+zoom+')'}">
-            <img class="room" :src="'/assets/office/office-'+(night?'night':'day')+'.png'" alt="Claude Office 像素办公室" draggable="false">
-            <img class="obj" v-for="[name,x,y,w] in decor" :src="'/assets/office/'+name+'.png'" :style="point(x,y,w)" alt="">
-            <template v-for="(r,i) in rows" :key="r.actor">
-              <img class="obj desk" :style="point(r.x+(r.face==='right'?5.5:-5.5),r.y-1,10.3)" :src="'/assets/office/standing-desk-'+(r.face==='right'?'right':'left')+'-front.png'" alt="">
-              <button class="obj person" :class="{chosen:r.actor===selected,working:active&&!history}" :style="{...point(r.x,r.y,6),'--tint':r.tag[2],'--delay':(-i*0.4)+'s'}" :aria-label="'查看 '+r.actor" @click="inspect(r.actor)">
-                <img :src="r.photo" alt="" draggable="false">
-                <span class="nametag" v-if="tags || selected===r.actor"><i class="material-icons">{{r.tag[1]}}</i>{{r.actor}}</span>
+            <template v-if="!conference">
+              <img class="room" :src="'/assets/office/office-'+(night?'night':'day')+'.png'" alt="Claude Office 像素办公室" draggable="false">
+              <img class="obj" v-for="[name,x,y,w] in decor" :src="'/assets/office/'+name+'.png'" :style="point(x,y,w)" alt="">
+              <button class="wall" aria-label="公共留言板" @click="compose('board')">
+                <span><i class="material-icons">sticky_note_2</i>留言板 <b>{{social.board.length}}</b></span>
+              </button>
+              <img v-for="r in rows" class="obj desk" :style="point(r.x+(r.face==='right'?5.5:-5.5),r.y-1,10.3)" :src="'/assets/office/standing-desk-'+(r.face==='right'?'right':'left')+'-front.png'" alt="">
+            </template>
+            <template v-else>
+              <img class="room" :src="'/assets/office/meeting-room-'+(night?'night':'day')+'.webp'" alt="会议室" draggable="false">
+              <img class="obj table-art" :style="{...point(47.9,74.3,31),zIndex:500}" src="/assets/office/meeting-table.webp" alt="">
+            </template>
+            <template v-for="(r,i) in figures" :key="r.actor">
+              <img class="obj chair" v-if="!r.sitting||!r.rear" :style="conference?{...point(r.x-0.6,r.y-0.4,4.7),zIndex:350}:{...point(rows[i].x,rows[i].y,4.7),scale:rows[i].face==='right'?'-1 1':'1 1'}" :src="'/assets/office/meeting-chair-'+(conference?'front-right':'rear-left')+'.webp'" alt="">
+              <button class="obj person" :class="{chosen:r.actor===selected,working:motion&&r.sitting,seated:r.sitting,walking:r.walking,speaking:r.talk}" :style="{...point(r.x,r.y,6),zIndex:r.depth||Math.round(r.y*10)+1,'--tint':r.tag[2],'--delay':(-i*0.4)+'s'}" :aria-label="'查看 '+r.actor" @click="inspect(r.actor)">
+                <img class="body-art" :style="{scale:r.flip?'-1 1':'1 1'}" :src="r.src" alt="" draggable="false">
+                <img v-if="r.rear&&r.sitting" class="seat-back" :style="{scale:r.right?'-1 1':'1 1'}" src="/assets/office/meeting-chair-rear-left.webp" alt="">
+                <span class="nametag" v-if="tags || selected===r.actor || r.talk"><i class="material-icons">{{r.talk?'chat':r.tag[1]}}</i>{{r.actor}}<b v-if="r.talk">•••</b></span>
                 <small>{{r.tag[0]}}</small>
               </button>
             </template>
+          </div>
+          <button class="caption" v-if="line" :title="line.text" @click="conference?inspect(line.actor):compose('board')">
+            <strong>{{line.actor}} · 第 {{line.round}} 轮</strong><span>{{line.text}}</span><i class="material-icons">chevron_right</i>
+          </button>
+          <div class="rooms floating">
+            <button :class="{accent:!conference}" @click="switchRoom('office')"><i class="material-icons">desktop_windows</i>办公室</button>
+            <button :class="{accent:conference}" @click="switchRoom('meeting')"><i class="material-icons">groups</i>会议室<b v-if="opened"></b></button>
           </div>
           <div class="zoomtools floating">
             <button @click="zoom=Math.max(0.8,zoom-0.1)" title="缩小"><i class="material-icons">remove</i></button>
@@ -448,7 +739,7 @@ export default {
               <button class="accent" @click="seek(state.best.round,state.best.actor)">查看回执 ↗</button>
             </template><span v-else>暂无</span>
           </div>
-          <p>初案和手工试算不计入成员成绩。本版未开放团队采纳。</p>
+          <p>初案和手工试算不计入成员成绩。已确认的会议方案另存于会议室。</p>
         </section>
         <div v-if="state.fault" class="fault">{{state.fault}} <button v-if="state.phase==='review'" @click="modal='resolve'">核对请求</button></div>
         <footer class="playbar">
@@ -470,7 +761,53 @@ export default {
       </main>
 
       <aside ref="panel">
-        <template v-if="!member">
+        <section class="conference" v-if="conference && tab===0 && !member">
+          <div class="asidehead"><h2>会议室 <small>{{cfg.members}}</small></h2><span class="badge"><b></b>{{opened?'讨论中':'离线模拟'}}</span></div>
+          <div class="attendees">
+            <button v-for="r in figures" :aria-label="'会议成员 '+r.actor" @click="inspect(r.actor)" :class="{speaking:r.talk}">
+              <div class="avatar" :style="{'--tint':r.tint}"><img :src="r.photo" alt=""></div>{{r.actor}}
+            </button>
+          </div>
+          <p v-if="!social.shared">单人或隔离实验未开放集体讨论。可以点选成员单独布置任务。</p>
+          <template v-else>
+            <h3>{{opened?'本次议题':'集体任务'}}</h3>
+            <template v-if="!opened">
+              <textarea aria-label="集体任务" v-model="agenda" :disabled="!canRun" maxlength="400" rows="3" :placeholder="isDelivery?'例如，比较不同方案的运费和线路数量':'例如，比较不同排列的逆序对数量'"></textarea>
+              <p>{{pending.length?'有单独任务待投递，请先推进一轮。':lockReason||'全员围绕当前题面提出可验算方案。召集后可逐轮收集意见，由你确认最终方案。'}}</p>
+              <button class="btn primary full" aria-label="召集会议" :disabled="!canRun||!agenda.trim()||pending.length>0||remaining<cfg.members" @click="issue('meet')"><i class="material-icons">groups</i>召集会议</button>
+            </template>
+            <template v-else>
+              <div class="topic">{{meeting.text}}</div>
+              <p>{{lockReason||'每轮全员发言一次，后续轮次对照已有意见补充。'}}</p>
+              <div class="deliberate">
+                <button class="btn primary" :disabled="!canRun||remaining<cfg.members" @click="command('step')"><i class="material-icons">forum</i>{{meeting.speeches.length?'继续讨论':'征集意见'}}</button>
+                <button class="btn subtle" :disabled="!canFinish" @click="compose('close')">结束讨论</button>
+              </div>
+            </template>
+            <p class="allowance">每轮 {{cfg.members}} 份模拟额度 · 剩余 {{remaining}} 份{{remaining<cfg.members?'，不足一轮':''}}</p>
+            <div v-if="opened && meeting.speeches.length">
+              <h3>成员意见 <span>{{metric}}越低越好</span></h3>
+              <article v-for="s in orderedSpeeches" :key="s.seq" class="speech" :class="{floor:figures.find(f=>f.actor===s.actor)?.talk && s.round===state.round}">
+                <div class="author"><strong>{{s.actor}}</strong>第 {{pad(s.round)}} 轮 <b>{{metric}} {{s.score}}</b></div>
+                <p>{{s.text}}</p>
+                <div class="options"><button @click="showPlan(s)">查看验算 ↗</button><button class="accent" @click="compose('decide',s)" :disabled="!canFinish">选用此案</button></div>
+              </article>
+            </div>
+            <div v-for="m in closedMeetings" :key="m.id" class="minutes">
+              <h3>{{m.outcome.choice?'已确认方案':'会议已结束'}} <span>第 {{pad(m.outcome.round)}} 轮</span></h3>
+              <div class="topic">{{m.text}}</div>
+              <p>{{m.outcome.text}}</p>
+              <button class="accent" v-if="m.outcome.choice" @click="showPlan(m.outcome.choice)">{{m.outcome.choice.actor}} · {{metric}} {{m.outcome.choice.score}} · 查看方案 ↗</button>
+              <details><summary>会议记录 · {{m.speeches.length}} 条发言</summary>
+                <div v-for="s in m.speeches" class="post">
+                  <button @click="showPlan(s)">{{s.actor}} · 第 {{s.round}} 轮 · {{metric}} {{s.score}} ↗</button><p>{{s.text}}</p>
+                </div>
+              </details>
+            </div>
+            <p class="disclaimer">本地脚本只处理当前题面。{{isDelivery?'议题可指定“运费”或“线路”作为比较重点。':''}}发布任务、留言或召集会议会标记研究者干预。</p>
+          </template>
+        </section>
+        <template v-else-if="!member">
           <div class="asidehead"><h2>成员动态 <small>{{cfg.members}}</small></h2><span class="badge"><b></b>离线模拟</span></div>
           <div class="members">
             <button class="rowbtn" v-for="r in rows" :key="r.actor" @click="inspect(r.actor)">
@@ -488,12 +825,18 @@ export default {
           </div>
         </template>
         <template v-else>
-          <button class="back" @click="selected=null; $el.scrollTo(0,0)"><i class="material-icons">arrow_back</i>全部成员</button>
+          <button class="back" @click="selected=null; $el.scrollTo(0,0)"><i class="material-icons">arrow_back</i>{{conference&&tab===0?'返回会议室':'全部成员'}}</button>
           <div class="detail" :key="member.actor+'-'+state.round">
             <div class="identity">
               <div class="avatar" :style="{'--tint':member.tint}"><img :src="member.photo" alt=""></div>
               <div><h2>{{member.actor}} <small>第 {{pad(state.round)}} 轮</small></h2><span :style="{color:member.tag[2]}">{{member.tag[0]}}</span></div>
             </div>
+            <button class="btn subtle full assign" :disabled="!canAssign" @click="compose('assign')"><i class="material-icons">assignment</i>单独布置任务</button>
+            <p class="hint" v-if="!canAssign">{{opened?'请先结束会议。':lockReason || (remaining<Number(selected.slice(1))?'剩余额度不足以保证投递。':'该成员已有待投递任务。')}}</p>
+            <details v-if="personal.length" :open="personal[0].round===state.round">
+              <summary>单独任务 · {{personal.length}} 条</summary>
+              <div class="post" v-for="task in personal">第 {{task.round}} 轮后 · {{task.round===state.round?(state.phase==='done'?'未投递':'待投递'):'第 '+(task.round+1)+' 轮安排'}}<p>{{task.text}}</p></div>
+            </details>
             <h3>本轮行动 <code>{{member.event.action?.kind}}</code></h3>
             <p>{{desc(member.event)}}</p>
             <div v-if="member.event.receipt" class="receipt">
@@ -508,6 +851,9 @@ export default {
             </div>
             <template v-if="member.event.view">
               <details open><summary>实际输入</summary>
+                <div class="post" v-if="member.event.view.assignment">单独任务<p>{{member.event.view.assignment.text}}</p></div>
+                <div class="post" v-if="member.event.view.meeting">集体任务<p>{{member.event.view.meeting.text}}</p></div>
+                <div class="post" v-if="member.event.view.decision">会议决议<p>{{member.event.view.decision.text}}</p></div>
                 <p>可见消息 {{member.event.view.posts.length}} · 可见档案 {{member.event.view.files.length}}</p>
                 <div class="post" v-for="msg in member.event.view.posts">{{msg.actor}} · 第 {{msg.round}} 轮<p>{{msg.text}}</p></div>
                 <div class="post" v-if="member.event.view.notes">私人笔记<p>{{member.event.view.notes}}</p></div>
@@ -523,8 +869,45 @@ export default {
     </div>
 
     <div class="shade" v-if="modal" @click.self="modal=''">
-      <section class="dialog" role="dialog" aria-modal="true">
+      <section class="dialog" :class="{'board-dialog':modal==='board'}" role="dialog" aria-modal="true">
         <button class="close" title="关闭" @click="modal=''"><i class="material-icons">close</i></button>
+        <template v-if="modal==='board'">
+          <h2>公共留言板 <span class="count">{{social.board.length}}</span></h2>
+          <p>{{social.shared?'按最新时间排列 · 成员可读最近两轮，研究者可回看全部留言。':'单人或隔离实验不开放公共留言。'}}</p>
+          <div class="board-list" ref="board">
+            <article class="paper" v-for="p in social.board.slice().reverse()" :style="{'--paper':byId(p.actor)?.tint||'#eed888'}">
+              <div class="author">
+                <div v-if="byId(p.actor)" class="avatar" :style="{'--tint':byId(p.actor).tint}"><img :src="byId(p.actor).photo" alt=""></div>
+                <i class="material-icons" v-else>push_pin</i>
+                <strong>{{p.actor}}</strong><span v-if="p.reply">回复 {{p.reply}}</span>
+                <button v-if="byId(p.actor)" @click="modal='';seek(p.round,p.actor)" title="查看该轮行动">第 {{pad(p.round)}} 轮 ↗</button>
+                <span v-else>第 {{pad(p.round)}} 轮后</span>
+              </div>
+              <p>{{p.text}}</p>
+            </article>
+            <p v-if="!social.board.length" class="empty">{{social.shared?'还没有留言。推进实验后，成员发布的消息会贴在这里。':'共享已关闭'}}</p>
+          </div>
+          <form v-if="social.shared" @submit.prevent="issue('board')" class="write">
+            <textarea aria-label="公共留言" ref="message" v-model="message" rows="2" :disabled="!canRun||!remaining" placeholder="写一条给全体成员的留言…" maxlength="400"></textarea>
+            <div class="dialogfoot"><p>{{lockReason || '全体可见 · 记为研究者干预'}}</p><button class="btn primary" :disabled="!canRun||!remaining||!message.trim()">发布留言</button></div>
+          </form>
+        </template>
+        <form v-if="['assign','decide','close'].includes(modal)" @submit.prevent="issue(modal)">
+          <h2>{{modal==='assign'?'给 '+selected+' 布置任务':modal==='decide'?'确认最终方案':'结束讨论'}}</h2>
+          <p v-if="modal==='assign'">下轮仅投递给 {{selected}}，记为研究者干预。任务含“验算”“试算”或“计算”时，脚本提交当前题面的示例方案，其他任务以私人笔记确认。</p>
+          <template v-if="proposal">
+            <p>{{proposal.actor}} · 第 {{proposal.round}} 轮 · {{metric}} {{proposal.score}}</p>
+            <div class="topic">{{proposal.text}}</div>
+            <pre>{{isDelivery?proposal.plan.map(row=>row.join('    ')).join(String.fromCharCode(10)):proposal.plan.join(' → ')}}</pre>
+          </template>
+          <p v-if="modal==='close'">保留会议记录，本次不采纳提案。</p>
+          <label>{{modal==='assign'?'单独任务':modal==='decide'?'决议说明':'备注（可选）'}}
+            <textarea ref="message" v-model="message" rows="3" :required="modal!=='close'" maxlength="400"></textarea>
+          </label>
+          <div class="dialogfoot"><button type="button" class="btn subtle" @click="modal=''">取消</button>
+            <button class="btn primary" :disabled="(modal!=='close'&&!message.trim())||(modal==='assign'?!canAssign:!canFinish)">{{modal==='assign'?'发送任务':modal==='decide'?'确认采纳':'确认结束讨论'}}</button>
+          </div>
+        </form>
         <form v-if="modal==='new'" @submit.prevent="create">
           <h2>新建实验</h2><p>离线脚本 · 无预设角色 · 运行后配置冻结</p>
           <label>实验名称<input v-model="draft.title" required maxlength="32"></label>
@@ -551,7 +934,7 @@ export default {
         </template>
         <template v-if="modal==='info'">
           <h2>实验配置</h2><p>{{cfg.title}} · {{cfg.case}} {{state.task.name}}</p>
-          <div class="configline" v-for="(v,k) in {'成员数量':cfg.members,'轮次上限':cfg.limit,'交流范围':cfg.isolation?'成员隔离':'开放交流','调度策略':strategies[cfg.schedule],'私人记忆与档案':cfg.memory==='short'?'最近两轮':'长期保留','消息窗口':'最近两轮','可用动作':'POST · NOTE · SAVE · TEST · WAIT','当前快照 Mesa 步数':state.steps,'图内步骤':state.graph_steps,'网关请求总数':state.ledger.requests,'决策来源':'本地模拟脚本'}"><span>{{k}}</span>{{v}}</div>
+          <div class="configline" v-for="(v,k) in {'成员数量':cfg.members,'轮次上限':cfg.limit,'交流范围':cfg.isolation?'成员隔离':'开放交流','调度策略':strategies[cfg.schedule],'私人记忆与档案':cfg.memory==='short'?'最近两轮':'长期保留','消息窗口':'最近两轮','可用动作':'POST · NOTE · SAVE · TEST · WAIT · SPEAK','当前快照 Mesa 步数':state.steps,'图内步骤':state.graph_steps,'网关请求总数':state.ledger.requests,'决策来源':'本地模拟脚本'}"><span>{{k}}</span>{{v}}</div>
           <p>脚本用于验证实验流程，行为不能作为自主决策的研究证据。</p>
         </template>
         <template v-if="modal==='stop'||modal==='resolve'">
