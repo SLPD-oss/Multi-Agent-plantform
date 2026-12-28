@@ -1,8 +1,10 @@
 # Agent Lab · 多智能体实验室
 
-**v0.5.0 桌面应用**　[下载 Windows 或 Mac 安装包](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/latest) · [更新报告](reports/0.5.0/update.md) · [问题修复报告](reports/0.5.0/fixes.md) · [代码解释报告](reports/0.5.0/code.md) · [项目承接文档](reports/0.5.0/handover.md)
+**v0.5.0 桌面应用**　[下载 Windows 或 Mac 安装包](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/latest)
 
-**首次接手**　从[累计项目承接文档](reports/0.5.0/handover.md)了解研究边界、工程入口、备份及验收。按版本查找变更请阅读[历次四份报告总表](reports/README.md)。
+**最新文档修订 0.5.0-r1**　[项目承接文档](reports/0.5.0-r1/handover.md) · [承接 PDF](reports/0.5.0-r1/handover.pdf) · [更新报告](reports/0.5.0-r1/update.md) · [问题修复报告](reports/0.5.0-r1/fixes.md) · [代码解释报告](reports/0.5.0-r1/code.md)
+
+**首次接手**　承接文档第 2–5 节逐版列出更新、修复、交付内容与遗留问题的去向。第 6 节列出当前未结事项，第 7–8 节说明未来功能和验收条件。原始记录见[历次四份报告总表](reports/README.md)。本次不需要重装应用。
 
 在 Releases 页的 Assets 中按设备选择 ZIP。压缩包内含实验室、Python 运行环境、依赖和中文安装说明。GitHub 自动生成的 Source code 供开发者使用。
 
