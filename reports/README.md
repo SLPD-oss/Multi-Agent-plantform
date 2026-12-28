@@ -1,14 +1,33 @@
-# Agent Lab 历次交付总表
+[首页](../README.md) · [文档目录](../docs/README.md) · [下载应用](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/latest)
 
-首次接手请先读 [最新项目承接文档](0.5.0-r1/handover.md)或[下载 PDF](0.5.0-r1/handover.pdf)。每一行对应一次更新，包含不改变应用版本号的小修订。原始更新与问题记录保留，0.1.0 至 0.4.0 的代码解释和承接文档在 0.5.0 回溯补写。
+# 版本与报告
 
-| 版本 | 内容 | 变化与验收 | 问题与原因 | 代码解释 | 项目承接 |
+[最新项目承接文档](0.5.0-r2/handover.md) · [PDF 版](0.5.0-r2/handover.pdf)
+
+按用途查找下方三组记录。各组按时间倒序排列。每一行的四份文档分别回答本次变化、问题原因、实现方式和如何接手。
+
+## 桌面发行
+
+| 版本 | 主要内容 | 更新 | 问题 | 代码 | 交接 |
 | --- | --- | --- | --- | --- | --- |
-| 0.5.0-r1 | 逐版五项交接、未结事项和后续功能 | [更新](0.5.0-r1/update.md) | [修复](0.5.0-r1/fixes.md) | [代码](0.5.0-r1/code.md) | [承接](0.5.0-r1/handover.md) |
-| 0.5.0 | 会议室手臂联动与四份报告制度 | [更新](0.5.0/update.md) | [修复](0.5.0/fixes.md) | [代码](0.5.0/code.md) | [承接](0.5.0/handover.md) |
-| 0.4.0 | 甲方形象与会议室表演 | [更新](0.4.0/update.md) | [修复](0.4.0/fixes.md) | [代码](0.4.0/code.md) | [承接](0.4.0/handover.md) |
-| 0.3.0 | 办公室交流、留言与会议定案 | [更新](0.3.0/update.md) | [修复](0.3.0/fixes.md) | [代码](0.3.0/code.md) | [承接](0.3.0/handover.md) |
-| 0.2.0 | Windows 与 Apple Silicon 桌面发行 | [更新](0.2.0/update.md) | [修复](0.2.0/fixes.md) | [代码](0.2.0/code.md) | [承接](0.2.0/handover.md) |
+| [0.5.0](0.5.0/release.md) | 会议室手臂联动与四份报告制度 | [更新](0.5.0/update.md) | [修复](0.5.0/fixes.md) | [代码](0.5.0/code.md) | [承接](0.5.0/handover.md) |
+| [0.4.0](0.4.0/release.md) | 甲方形象与会议室表演 | [更新](0.4.0/update.md) | [修复](0.4.0/fixes.md) | [代码](0.4.0/code.md) | [承接](0.4.0/handover.md) |
+| [0.3.0](0.3.0/release.md) | 办公室交流、留言与会议定案 | [更新](0.3.0/update.md) | [修复](0.3.0/fixes.md) | [代码](0.3.0/code.md) | [承接](0.3.0/handover.md) |
+| [0.2.0](0.2.0/release.md) | Windows 与 Apple Silicon 桌面发行 | [更新](0.2.0/update.md) | [修复](0.2.0/fixes.md) | [代码](0.2.0/code.md) | [承接](0.2.0/handover.md) |
+
+## 离线内核与早期维护
+
+| 版本 | 主要内容 | 更新 | 问题 | 代码 | 交接 |
+| --- | --- | --- | --- | --- | --- |
 | 0.1.1 | 超时判定与跨版本追溯 | [更新](0.1.1/update.md) | [修复](0.1.1/fixes.md) | [代码](0.1.1/code.md) | [承接](0.1.1/handover.md) |
 | 0.1.0-r1 | Windows 中文验收兼容修订 | [更新](0.1.0-r1/update.md) | [修复](0.1.0-r1/fixes.md) | [代码](0.1.0-r1/code.md) | [承接](0.1.0-r1/handover.md) |
 | 0.1.0 | 首个可运行的实验室 | [更新](0.1.0/update.md) | [修复](0.1.0/fixes.md) | [代码](0.1.0/code.md) | [承接](0.1.0/handover.md) |
+
+## 文档与仓库整理
+
+| 版本 | 主要内容 | 更新 | 问题 | 代码 | 交接 |
+| --- | --- | --- | --- | --- | --- |
+| 0.5.0-r2 | 仓库导航、指南分册与报告分类 | [更新](0.5.0-r2/update.md) | [修复](0.5.0-r2/fixes.md) | [代码](0.5.0-r2/code.md) | [承接](0.5.0-r2/handover.md) |
+| 0.5.0-r1 | 逐版五项交接、未结事项和后续功能 | [更新](0.5.0-r1/update.md) | [修复](0.5.0-r1/fixes.md) | [代码](0.5.0-r1/code.md) | [承接](0.5.0-r1/handover.md) |
+
+桌面版本号链接到当期安装说明。0.1.0 至 0.4.0 的代码解释和承接文档于 0.5.0 回溯补写，原始更新与问题报告保留。另可查看[首版验收记录](0.1.0/verification.txt)和[自动验收历史](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)。

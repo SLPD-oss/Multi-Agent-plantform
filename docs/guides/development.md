@@ -1,0 +1,63 @@
+[首页](../../README.md) · [文档目录](../README.md) · [使用指南](usage.md)
+
+# 开发指南
+
+## 从源码运行浏览器版
+
+使用 [uv](https://docs.astral.sh/uv/getting-started/installation/) 和 Python 3.12。首次安装依赖需要联网。Windows PowerShell、macOS 终端和 Linux 终端均可在仓库根目录执行下列命令。
+
+```sh
+uv python install 3.12
+uv sync --frozen
+uv run --frozen --offline python -m app
+```
+
+浏览器打开 [本机实验室](http://127.0.0.1:8765/)。首次进入空库会建立一份独立的三轮示例，停在第 3 轮。刷新页面不会重新派发请求。按 Ctrl+C 关闭服务。
+
+桌面版使用系统分配的本机端口，关闭窗口会停止服务。源码浏览器版使用下文的端口设置。两种入口共用同一份实验数据，同一数据目录同时只运行一个进程。数据库默认保存在用户主目录的 `.agent-lab/lab.sqlite3`，其中含未脱敏研究者记录。关闭服务后备份整个目录。可用环境变量 `AGENT_LAB_DATA` 和 `AGENT_LAB_PORT` 指定其他目录或端口。不要将研究者接口暴露到公网上。
+
+## 代码审阅
+
+| 入口 | 重点 |
+| --- | --- |
+| [场景与动作契约](../../app/core/contracts.py) · [场景注册](../../app/scenarios/__init__.py) | 配置冻结、普通行动与会议发言、替换任务 |
+| [配送](../../app/scenarios/delivery.py) · [独立枚举测试](../../tests/test_delivery.py) | 运量限制、固定成本、基准校验 |
+| [世界](../../app/core/world.py) · [脚本](../../app/core/mock.py) | 谁能看到什么、同轮争用、模拟行动 |
+| [控制器](../../app/core/controller.py) · [SQLite 存储](../../app/core/store.py) | 暂停、幂等、请求结算、崩溃恢复 |
+| [API](../../app/api.py) · [NiceGUI 入口](../../app/__main__.py) · [交互组件](../../app/web/lab.js) | 创建、现场、成员检查、回放、试算 |
+| [协作指令](../../app/core/collaboration.py) · [离线脚本](../../app/core/mock.py) | 单独投递、留言、会议提案及确认 |
+| [会议坐姿](../../app/web/meeting-actor.js) · [关节计算](../../app/web/meeting-motion.js) | 头部裁剪、手腕定位、手肘弯曲、纸页和键盘 |
+| [导出](../../app/core/export.py) · [归档合并](../../app/merge.py) | 脱敏、盲评、重复与冲突判定 |
+
+## 运行验收
+
+```sh
+uv run --frozen ruff check app tests scripts desktop
+uv run --frozen ruff format --check app tests scripts desktop
+uv run --frozen python -m pytest -q
+uv sync --frozen --group browser
+uv run --frozen --group browser playwright install chromium
+uv run --frozen --group browser python tests/browser_smoke.py
+```
+
+浏览器验收会启动临时服务和空数据库，拦截外部浏览器请求。若已有 Chromium，可设置 `AGENT_LAB_CHROMIUM` 为可执行文件路径，省去浏览器下载。可选的 `AGENT_LAB_SHOTS` 指向已建好的截图目录。
+
+检查[跨平台工作流](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)时，区分源码测试与桌面安装包验收。归档合并命令在[使用指南](usage.md)末尾。
+
+## 桌面版构建
+
+在目标系统使用 `uv sync --frozen --group desktop`，然后依次运行 `uv run --no-sync python desktop/bundle.py` 和 `uv run --no-sync python desktop/package.py`。Windows 构建机还需 Inno Setup 6。Mac 构建机使用 Apple Silicon 和系统签名工具。第二步会从新建压缩包解压、在临时目录安装并运行一轮本机验收。
+
+[桌面入口](../../desktop/launcher.py) 管理启动提示和测试模式，[本机服务](../../app/desktop.py) 管理窗口、线程及退出时结算。GitHub 仅在主分支提交说明以 `release: ` 开头时构建候选安装包。发布还需三个平台测试、两份成品验收和对应版本的发布说明全部就绪。
+
+## 更新仓库
+
+1. 阅读[工程约定](../../AGENTS.md)、[设计文档](../README.md)与[最近的交接记录](../../reports/README.md)。关键逻辑写中文审阅注释。
+2. 每次更新新建版本目录，同批写更新、修复、代码解释和累计承接四份文档。将当次记录加入报告索引对应分组，更新首页的四份链接。若仅修订资料，保留应用版号和下载地址。
+3. 核对暂存文件与本地验收结果。确认没有提交凭据、原始实验库、临时目录或本机构建产物。推送后核对远端提交与检查结果。
+
+```sh
+git diff --cached --stat
+git diff --cached --check
+uv run --frozen python scripts/check_reports.py HEAD --staged
+```
