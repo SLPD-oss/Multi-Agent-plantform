@@ -15,6 +15,54 @@ from zipfile import ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_seated_motion(page):
+    """逐座检查渲染结果，并用同一浏览器复算双臂端点、持书与左右键节拍。"""
+    for actor in page.locator(".person").all():
+        expect(actor.locator(".body-art")).to_have_count(0)
+        expect(actor.locator(".head-crop image")).to_have_count(1)
+        expect(actor.locator(".head-crop")).to_have_attribute("overflow", "hidden")
+        expect(actor.locator(".arm")).to_have_count(2)
+        expect(actor.locator(".hand")).to_have_count(2)
+    page.evaluate(
+        """async () => {
+        const {solveArm, meetingMotion} = await import('/assets/meeting-motion.js');
+        const check = (ok, msg) => {if(!ok) throw Error(msg)};
+        const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+        for(const bend of [-1,1]) {
+            for(const target of [[0,0],[8,7],[60,0]]) {
+                const {shoulder,elbow,wrist} = solveArm([0,0],target,bend,10,10);
+                check(Math.abs(dist(shoulder,elbow)-10)<1e-6, '上臂长度错误');
+                check(Math.abs(dist(wrist,elbow)-10)<1e-6, '前臂长度错误');
+                check(dist(wrist,target[0]===60?[20,0]:target)<1e-6, '末端越界');
+            }
+        }
+        const activities = ['watch','type','write','read','listen','speak'];
+        for (const near of [true,false]) {
+            for (const activity of activities) {
+                for (const previous of activities) {
+                    let last = meetingMotion({near,activity:previous},0,29);
+                    for(let frame=30;frame<60;frame++) {
+                        const pose = meetingMotion({near,activity,previous,changedAt:30},0,frame);
+                        for (const [i,arm] of pose.arms.entries()) {
+                            check(dist(arm.wrist,last.arms[i].wrist)<14,'手腕跳变');
+                            check(Number.isFinite(arm.elbow[0]+arm.elbow[1]),'无效肘部坐标');
+                            if(activity==='read' && frame>=35) {
+                                const edge = [pose.book[0]+(i?15:-15),pose.book[1]+(i?5:6)];
+                                check(dist(arm.wrist,edge)<1e-6,'手与书页分离');
+                            }
+                        }
+                        last=pose;
+                    }
+                }
+            }
+            const keys = t=>meetingMotion({near,activity:'type'},0,t).arms.map(a=>a.wrist[1]);
+            const a = keys(1), b = keys(4);
+            check(a[0]<b[0] && a[1]>b[1], '双手没有交替按键');
+        }
+    }"""
+    )
+
+
 def exercise(base: str, tmp: Path):
     errors = []
     external = []
@@ -153,6 +201,7 @@ def exercise(base: str, tmp: Path):
         page.keyboard.press("Escape")
         expect(page.locator(".desk-item.laptop")).to_have_count(2)
         expect(page.locator(".desk-item.book")).to_have_count(4)
+        check_seated_motion(page)
         expect(page.locator(".allowance")).to_contain_text("96")
         page.get_by_title("暂停人物动画").click()
         page.get_by_label("集体任务").fill("比较三仓配送方案，核对运费和线路数量。")
@@ -170,6 +219,12 @@ def exercise(base: str, tmp: Path):
         expect(page.locator(".speech")).to_have_count(6)
         expect(page.locator(".speech").first).to_contain_text("可变运费")
         page.mouse.move(20, 40)
+        # 暂停时手和笔也应静止，等待数拍后比较图层，不依赖墙钟截图。
+        hands = page.locator(".hand")
+        positions = "els => els.map(el => el.getAttribute('transform'))"
+        frozen = hands.evaluate_all(positions)
+        page.wait_for_timeout(450)
+        assert frozen == hands.evaluate_all(positions)
         capture("AgentLab-Meeting.png")
         expect(page.locator(".tv.onair")).to_have_count(0)
         expect(page.locator(".meeting-line")).to_contain_text("A01")

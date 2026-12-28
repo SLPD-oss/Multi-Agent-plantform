@@ -110,7 +110,13 @@ def window(base, report=None):
             wait_for("document.querySelectorAll('.attendees button').length === 6")
             wait_for("Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)")
             # 本地模块必须在两个平台的原生内核中加载，确保电视及全部桌面道具已渲染。
+            # 逐席核对原生内核中的坐姿分层，旧版整身站姿不能同时挂在会议按钮里。
             wait_for("document.querySelectorAll('.desk-item').length === 6")
+            wait_for(
+                "Array.from(document.querySelectorAll('.person')).every(p => "
+                "p.querySelector('.head-crop image') && !p.querySelector('.body-art') && "
+                "p.querySelectorAll('.arm').length===2 && p.querySelectorAll('.hand').length===2)"
+            )
             wait_for("!!document.querySelector('.tv .portrait')")
             win.evaluate_js("document.querySelector('.tv').click()")
             wait_for("!!document.querySelector('.look-preview .portrait')")

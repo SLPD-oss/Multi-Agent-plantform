@@ -1,4 +1,5 @@
-import { ClientPortrait, DeskItem, hairStyles, palettes, meetingPose } from '/assets/conference.js';
+import { MeetingActor } from '/assets/meeting-actor.js';
+import { ClientPortrait, hairStyles, palettes, meetingPose } from '/assets/conference.js';
 // 办公室是已提交事件的投影。位置、外观和浏览速度都不会影响调度与决策。
 const seats = [
   ['employee-1', 28, 53, 'right', '#ffcb79'],
@@ -123,11 +124,12 @@ async function request(path, data) {
   return response.json();
 }
 export default {
-  components: { ClientPortrait, DeskItem },
+  components: { ClientPortrait, MeetingActor },
   data() {
     return {
       state: null,
       figures: [],
+      motionClock: { frame: 0 },
       hairStyles,
       palettes,
       appearance: { style: 0, hair: 0, skin: 1, shirt: 0, glasses: true },
@@ -349,20 +351,28 @@ export default {
       }
     },
     // 只重排屏幕上的回放，不派发请求。先跳过无效发言，按轮次取出通过校验的提案。
-    playMeeting(frame) {
+    playMeeting(frame, jump = false) {
+      this.motionClock.frame = frame;
       const list = this.latestSpeeches;
       // 连续运行可能在五秒内就提交下一轮。轮换展示起点，避免一直只看到第一个人。
       const start = this.opened ? Math.max(0, this.state.round - this.meeting.round - 1) : 0;
       const offset = list.length ? (start + Math.floor(frame / 50)) % list.length : 0;
       this.line = list[offset] || null;
       const speaker = this.line ? this.rows.findIndex((r) => r.actor === this.line.actor) : -1;
-      this.figures = this.rows.map((r, i) =>
-        character(r, meetingPose(i, speaker, this.briefing, frame), frame),
-      );
+      this.figures = this.rows.map((r, i) => {
+        const pose = meetingPose(i, speaker, this.briefing, frame);
+        const last = this.figures[i];
+        // 正常播放时平滑交接。切场、跳读、复位直接落在指定姿势，暂停时也能准确定位。
+        if (!jump && frame && last?.activity !== pose.activity) {
+          pose.previous = last?.activity;
+          pose.changedAt = frame;
+        }
+        return character(r, pose, frame);
+      });
     },
     nextSpeaker() {
       this.frame = Math.ceil(this.frame / 50) * 50;
-      this.playMeeting(this.frame++);
+      this.playMeeting(this.frame++, true);
     },
     // 仅渲染工位与走动。动画没有网络写入，不调用网关，轮次只由底栏或讨论按钮推进。
     animate(reset = false) {
@@ -377,6 +387,7 @@ export default {
         t = frame % 166;
       if (this.conference) {
         if (reset || frame % 10 === 0) this.playMeeting(frame);
+        else this.motionClock.frame = frame;
         return;
       }
       if (!this.pair || t === 0) {
@@ -702,13 +713,13 @@ export default {
               <button class="tv-label" title="编辑外观" @click="editLook"><i class="material-icons">{{briefing?'campaign':'videocam'}}</i>{{briefing?'甲方 · 任务说明':'我的形象'}}<i v-if="!briefing" class="material-icons">edit</i></button>
               <img class="obj" :style="point(15.4,60.7,7.7)" src="/assets/office/monstera-plant.png" alt="">
               <img class="obj" :style="point(85.6,63.2,6.4)" src="/assets/office/snake-plant.png" alt="">
-              <img class="obj table-art" :style="{...point(48.9,77,38),zIndex:500}" src="/assets/office/meeting-table.webp" alt="">
-              <desk-item v-for="(f,i) in figures" :key="f.actor" :figure="f" :index="i"></desk-item>
+              <img class="obj table-art" :style="{...point(48.9,77,38),zIndex:380}" src="/assets/office/meeting-table.webp" alt="">
             </template>
             <template v-for="(r,i) in figures" :key="r.actor">
               <img class="obj chair" v-if="conference?!r.near:!r.sitting" :style="conference?{...point(r.x-0.65,r.y-0.4,5.5),zIndex:350}:{...point(rows[i].x,rows[i].y,4.7),scale:rows[i].face==='right'?'-1 1':'1 1'}" :src="'/assets/office/meeting-chair-'+(conference?'front-right':'rear-left')+'.webp'" alt="">
               <button class="obj person" :data-side="conference?(r.near?'near':'far'):null" :data-activity="r.activity" :class="{chosen:r.actor===selected,working:motion&&r.sitting,seated:r.sitting,walking:r.walking,speaking:r.talk}" :style="{...point(r.x,r.y,conference?7:6),zIndex:r.depth||Math.round(r.y*10)+1,'--tint':r.tag[2],'--delay':(-i*0.4)+'s'}" :aria-label="'查看 '+r.actor" @click="inspect(r.actor)">
-                <img class="body-art" :style="{scale:r.flip?'-1 1':'1 1'}" :src="r.src" alt="" draggable="false">
+                <meeting-actor v-if="conference" :figure="r" :index="i" :clock="motionClock"></meeting-actor>
+                <img v-else class="body-art" :style="{scale:r.flip?'-1 1':'1 1'}" :src="r.src" alt="" draggable="false">
                 <img v-if="conference?r.near:r.rear&&r.sitting" class="seat-back" :style="{scale:!conference&&r.right?'-1 1':'1 1'}" src="/assets/office/meeting-chair-rear-left.webp" alt="">
                 <svg v-if="conference&&r.talk" class="voice" :class="{reverse:r.near}" viewBox="0 0 18 22" aria-hidden="true">
                   <path stroke="#17302b" stroke-width="5" d="M3 7L7 2 M6 12L16 10 M5 17L12 20"/>

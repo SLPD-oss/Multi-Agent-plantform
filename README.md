@@ -1,25 +1,19 @@
 # Agent Lab · 多智能体实验室
 
-**v0.4.0 桌面应用**　[下载 Windows 或 Mac 安装包](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/latest) · [更新报告](reports/0.4.0/update.md) · [问题修复报告](reports/0.4.0/fixes.md)
+**v0.5.0 桌面应用**　[下载 Windows 或 Mac 安装包](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/latest) · [更新报告](reports/0.5.0/update.md) · [问题修复报告](reports/0.5.0/fixes.md) · [代码解释报告](reports/0.5.0/code.md) · [项目承接文档](reports/0.5.0/handover.md)
+
+**首次接手**　从[累计项目承接文档](reports/0.5.0/handover.md)了解研究边界、工程入口、备份及验收。按版本查找变更请阅读[历次四份报告总表](reports/README.md)。
 
 在 Releases 页的 Assets 中按设备选择 ZIP。压缩包内含实验室、Python 运行环境、依赖和中文安装说明。GitHub 自动生成的 Source code 供开发者使用。
 
 | 设备 | 下载文件 | 安装方式 |
 | --- | --- | --- |
-| Windows 11 x64 | [Windows-x64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.4.0/AgentLab-0.4.0-Windows-x64.zip) | 全部解压，双击 `AgentLab-Setup-x64.exe`，安装后从开始菜单打开 |
-| Mac M1 等 Apple Silicon | [macOS-arm64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.4.0/AgentLab-0.4.0-macOS-arm64.zip) | 在 Finder 中解压，将 `Agent Lab.app` 拖进「应用程序」 |
+| Windows 11 x64 | [Windows-x64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.5.0/AgentLab-0.5.0-Windows-x64.zip) | 全部解压，双击 `AgentLab-Setup-x64.exe`，安装后从开始菜单打开 |
+| Mac M1 等 Apple Silicon | [macOS-arm64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.5.0/AgentLab-0.5.0-macOS-arm64.zip) | 在 Finder 中解压，将 `Agent Lab.app` 拖进「应用程序」 |
 
 Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代码签名，Mac 仅有本地临时签名，未通过 Apple 公证。首次打开可能出现系统警告或阻止启动。请核对发行页的 SHA256SUMS.txt 和设备安全设置。详见 [Windows 说明](desktop/windows.txt) 和 [Mac 说明](desktop/macos.txt)。
 
-**协作版 v0.3.0**　[更新报告](reports/0.3.0/update.md) · [问题修复报告](reports/0.3.0/fixes.md)
-
-**桌面首版 v0.2.0**　[更新报告](reports/0.2.0/update.md) · [问题修复报告](reports/0.2.0/fixes.md)
-
-**M0 单机离线版**　[首版交付](reports/0.1.0/update.md) · [首版修复](reports/0.1.0/fixes.md) · [验收记录](reports/0.1.0/verification.txt)
-
-**内核维护版 v0.1.1**　[更新报告](reports/0.1.1/update.md) · [问题修复报告](reports/0.1.1/fixes.md) · [跨平台验收](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)
-
-[0.1.0-r1 维护更新](reports/0.1.0-r1/update.md) · [编码兼容修复](reports/0.1.0-r1/fixes.md)
+[首版验收记录](reports/0.1.0/verification.txt) · [跨平台验收](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)
 
 用 Claude Office 的像素办公室观察一组没有预设职位的成员。单击小人查看某一轮实际收到的信息、提交的动作及回执。第一套任务是六人三仓配送，另附一个序列排序任务，用于验证场景可替换。
 
@@ -29,18 +23,20 @@ Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代�
 
 切换到会议室，点击墙上的电视或「我的形象」。在[像素形象编辑器](docs/screenshots/avatar.png)里选择发型、发色、肤色、上衣和眼镜，或者点「换个造型」随机搭配。保存后，桌面端重启也会记住这套造型。
 
-- 你以甲方身份发布委托。输入议题并点击「召集会议」，成员会[看向屏幕](docs/screenshots/briefing.png)。点下方的任务字幕可以展开全文。头像只在本机显示，不占用成员名额，不授予任何职位或额外权限。
+- 你以甲方身份发布委托。输入议题并点击「召集会议」，成员会[看向屏幕](docs/screenshots/briefing-050.png)。点下方的任务字幕可以展开全文。头像只在本机显示，不占用成员名额，不授予任何职位或额外权限。
 - 点击「征集意见」，成员会在讨论中转头、翻页、写字或用电脑。字幕和侧栏同步标出发言人。点击字幕右侧「下一位」只回放已提交的发言。点击「继续讨论」才会再推进一轮。
 - 右上角可暂停人物动画，仍能手动翻看发言。桌面小道具、手势和画面播放顺序均不作为实验观测数据。形象设置独立保存在本机数据目录的 `lab.appearance.json` 中，无需上传真人照片，不进入成员输入或导出包。
 
-![会议室内成员轮流讨论、记笔记并查看笔记本电脑](docs/screenshots/discussion.png)
+会议室沿用六个人物的脸和服装配色。每人只有一双手，写字、翻书、打字和发言时，手腕带动肘部与衣袖。动作逻辑参考 Pixel Agents 和 Godot，详见[开源来源与许可](docs/third-party.md)。
+
+![会议室内成员轮流讨论、记笔记并查看笔记本电脑](docs/screenshots/meeting-050.png)
 
 ## 走动、留言和会议
 
 - **看交流**　成员在电脑前落座、起身、沿走道靠近。字幕引用公开记录，点击可打开[公共留言板](docs/screenshots/board.png)。右上角小人图标控制动画。动画与实验时钟独立，暂停实验时仍可观看。走动路线和停留时间没有研究统计含义。
 - **公共留言**　点击门右边贴着便签的白板。按轮次查看成员的发言与回复，点轮次可追溯原始行动。研究者可发布留言，成员只读最近两轮。单人或隔离实验关闭共享渠道。
 - **单独任务**　点小人 → 单独布置任务 → 发送任务 → 单步。只有该成员在下一轮收到任务。含“验算”“试算”或“计算”时脚本提交当前题面的示例方案，其他任务用私人笔记确认。
-- **集体任务**　切至[会议室](docs/screenshots/briefing.png)，写下议题，点「召集会议」再「征集意见」。首轮提出方案，点「继续讨论」让成员对照此前提案。配送议题可写“运费”或“线路”来查看细项。选择「查看验算」可独立检查，返回现场后点「选用此案」并确认。也可以直接结束讨论，保留记录。
+- **集体任务**　切至[会议室](docs/screenshots/briefing-050.png)，写下议题，点「召集会议」再「征集意见」。首轮提出方案，点「继续讨论」让成员对照此前提案。配送议题可写“运费”或“线路”来查看细项。选择「查看验算」可独立检查，返回现场后点「选用此案」并确认。也可以直接结束讨论，保留记录。
 - **实验边界**　就绪或暂停时下达指令。切换场景、回看、试算和确认不消耗额度，推进讨论使用正常轮次和每人一份模拟额度。连续运行会连续讨论，选案前请暂停。单独任务尚未投递时请先推进一轮。研究者发言、派发任务或开会会标记干预，请把自然观察实验分开运行。
 
 升级前退出旧版并备份用户目录下的 `.agent-lab`。打开旧库时自动补建指令表，从已成功提交的公开消息恢复历史留言。旧消息缺失的回复关系保持空白。
@@ -102,6 +98,7 @@ uv run --frozen --offline python -m app.merge device-a.zip device-b.zip --output
 | [控制器](app/core/controller.py) · [SQLite 存储](app/core/store.py) | 暂停、幂等、请求结算、崩溃恢复 |
 | [API](app/api.py) · [NiceGUI 入口](app/__main__.py) · [交互组件](app/web/lab.js) | 创建、现场、成员检查、回放、试算 |
 | [协作指令](app/core/collaboration.py) · [离线脚本](app/core/mock.py) | 单独投递、留言、会议提案及确认 |
+| [会议坐姿](app/web/meeting-actor.js) · [关节计算](app/web/meeting-motion.js) | 头部裁剪、手腕定位、手肘弯曲、纸页和键盘 |
 | [导出](app/core/export.py) · [归档合并](app/merge.py) | 脱敏、盲评、重复与冲突判定 |
 
 工程设计见[白皮书 V1.0](docs/whitepaper-v1.0.md)与[架构设计说明书 V1.0](docs/architecture-v1.0.md)。更新要求见 [AGENTS.md](AGENTS.md)。办公室素材使用 [W17ant/Claude-Office](https://github.com/W17ant/Claude-Office) 默认原创场景和人物，详见[第三方许可](docs/third-party.md)。

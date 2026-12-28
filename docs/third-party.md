@@ -25,3 +25,12 @@ v0.3.0 增加了 2 张会议室背景、3 件家具、6 张背面站姿和 48 �
 ## v0.2.0 桌面封装
 
 使用 pywebview 6.2.1（BSD-3-Clause）调用系统的 WebView2 或 WebKit，filelock 3.32.7（MIT）负责单实例目录锁。PyInstaller 6.22.3 使用其应用分发例外打包，Pillow 12.3.0 用于构建本项目徽标。Windows 安装向导由 Inno Setup 6 编译。构建脚本从依赖发行包汇集版本与可用许可文本到 THIRD-PARTY.txt，并随包保留本项目及 Claude Office 的许可文件。桌面层可独立替换，源码版通过同一 `app/server.py` 运行。依赖精确解析见 uv.lock，平台验收入口见 desktop/package.py。
+
+## v0.5.0 会议室动作逻辑
+
+| 上游与许可 | 固定来源 | 本地处理 |
+| --- | --- | --- |
+| Pixel Agents · Pablo De Lucca · [MIT 全文](../app/web/licenses/pixel-agents.txt) | [坐姿状态与计时](https://github.com/pixel-agents-hq/pixel-agents/blob/746663cbc0a35ac7a9ed27b2e5f26f1ad5fe38bc/webview-ui/src/office/engine/characters.ts#L113-L131) · [按阅读和打字选择帧](https://github.com/pixel-agents-hq/pixel-agents/blob/746663cbc0a35ac7a9ed27b2e5f26f1ad5fe38bc/webview-ui/src/office/engine/characters.ts#L549-L556) · [0.3 秒常量](https://github.com/pixel-agents-hq/pixel-agents/blob/746663cbc0a35ac7a9ed27b2e5f26f1ad5fe38bc/webview-ui/src/constants.ts#L20) | 将 TypeScript 的活动选择、两帧循环转为 JS 画面拍数计算，余拍控制落键，读书另有翻页。座位状态来自本机可见快照。 |
+| Godot Engine 4.4 · [MIT 全文](../app/web/licenses/godot.txt) | [SkeletonModification2DTwoBoneIK](https://github.com/godotengine/godot/blob/4c311cbee68c0b66ff8ebb8b0defdd9979dd2a41/scene/resources/2d/skeleton/skeleton_modification_2d_twoboneik.cpp#L144-L186) | 将 C++ 双骨骼逆向运动学中的朝向、可达距离和肩部余弦求解移植到 JS。以 SVG 端点连接肘和腕，增加投影长度、零距离与浮点边界处理。 |
+
+上述两项的本地实现集中在 [meeting-motion.js](../app/web/meeting-motion.js)，许可原文随网页资源和桌面包分发。没有引入上游游戏引擎、编辑器扩展、人物图集、声音或联网逻辑。[meeting-actor.js](../app/web/meeting-actor.js) 只取已有 Claude Office 人物的头部，新绘制衣服、双臂、手势及桌面道具。替换时保留 `meetingMotion(figure, index, frame)` 的关节和纸面输出，并执行浏览器及原生窗口验收。

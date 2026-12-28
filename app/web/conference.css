@@ -138,163 +138,28 @@
   }
 }
 
-/* 桌面道具、执笔的手与键盘。远端的纸笔在桌面上，近排的人物在桌面前。 */
+/* 椅脚和画布共用坐标原点，缩放时不改变手与道具的相对位置。 */
 .conferenceScene .stage .person.seated {
   height: 13.8%;
-}
-.conferenceScene .person.seated .body-art {
-  transition:
-    translate 0.28s,
-    rotate 0.3s,
-    top 0.3s;
-  animation: none;
-}
-.conferenceScene .person.seated[data-activity='watch'] .body-art {
-  translate: 3% -3%;
-  rotate: 4deg;
-}
-.conferenceScene .person.seated[data-activity='listen'] .body-art {
-  animation: nod 2.4s steps(4) var(--delay) infinite;
-}
-.conferenceScene .person.seated[data-activity='speak'] .body-art {
-  top: -8%;
-  animation: speak 1.35s steps(5) infinite;
 }
 .conferenceScene .person.seated[data-activity='speak'] .nametag {
   bottom: 109%;
 }
-.conferenceScene .person.seated[data-activity='read'] .body-art {
-  animation: page-scan 3.8s steps(5) var(--delay) infinite;
+.conferenceScene .person.seated > img.seat-back {
+  transform: none;
 }
-.conferenceScene .person.seated[data-activity='type'] .body-art {
-  animation: key-tap 1.6s steps(4) var(--delay) infinite;
-}
-.conferenceScene .person.seated[data-activity='write'] .body-art {
-  animation: page-scan 2.5s steps(4) var(--delay) infinite;
-  top: 3%;
-}
-@keyframes nod {
-  0%,
-  42%,
-  72%,
-  100% {
-    translate: 0 0;
-  }
-  57% {
-    translate: 0 4%;
-    rotate: -2deg;
-  }
-}
-@keyframes speak {
-  0%,
-  100% {
-    translate: 0 1%;
-    rotate: -2deg;
-  }
-  50% {
-    translate: 0 -2%;
-    rotate: 2deg;
-  }
-}
-@keyframes page-scan {
-  0%,
-  100% {
-    translate: -3% 3%;
-    rotate: -2deg;
-  }
-  60% {
-    translate: 2% 5%;
-    rotate: 2deg;
-  }
-}
-@keyframes key-tap {
-  0%,
-  100% {
-    translate: 0 3%;
-  }
-  45% {
-    translate: 1% 0%;
-  }
+.conferenceScene .person::before {
+  display: none;
 }
 .desk-item {
   position: absolute;
-  z-index: 530;
-  transform: translate(-50%, -50%);
-  width: 6.55%;
-  height: auto;
+  left: 50%;
+  bottom: 0;
+  width: 274.286%;
+  height: 100%;
+  transform: translateX(-50%);
   pointer-events: none;
   overflow: visible;
-  filter: drop-shadow(0 1px 1px #3523334a);
-}
-.desk-item.book {
-  width: 5.8%;
-}
-.desk-item .pen {
-  animation: writing 1.64s steps(9) var(--lag) infinite;
-  transform-origin: 28px 36px;
-}
-@keyframes writing {
-  0%,
-  100% {
-    transform: translate(-3px, 1px) rotate(-5deg);
-  }
-  30% {
-    transform: translate(6px, -4px) rotate(12deg);
-  }
-  42% {
-    transform: translate(1px, 5px) rotate(-4deg);
-  }
-  80% {
-    transform: translate(6px, 0) rotate(10deg);
-  }
-}
-.desk-item .leaf {
-  transform-origin: 23px 20px;
-  animation: turn-page 2s steps(8) var(--lag) infinite;
-}
-@keyframes turn-page {
-  0%,
-  35% {
-    transform: scaleX(1.6);
-    opacity: 0;
-  }
-  40%,
-  80% {
-    opacity: 1;
-  }
-  91%,
-  100% {
-    transform: scaleX(-1.5);
-    opacity: 0;
-  }
-}
-.desk-item .reading {
-  animation: lift 2.6s steps(5) var(--lag) infinite alternate;
-}
-@keyframes lift {
-  to {
-    translate: 0 -3px;
-  }
-}
-.desk-item .tap {
-  animation: typing 0.55s steps(2) infinite alternate;
-}
-.desk-item .tap + .tap {
-  animation-delay: -0.53s;
-}
-.desk-item.type .bars {
-  transform-origin: 22px -4px;
-  animation: meter-bars 2.6s steps(4) infinite alternate;
-}
-@keyframes typing {
-  to {
-    translate: 1px -3px;
-  }
-}
-@keyframes meter-bars {
-  to {
-    transform: scaleY(0.47);
-  }
 }
 .lab.still :is(.stage, .look-dialog) * {
   animation-play-state: paused !important;

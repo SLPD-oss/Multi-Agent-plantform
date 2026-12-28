@@ -52,6 +52,9 @@ def icon():
 def licenses():
     """随二进制提供依赖版本及发行包中的许可文本，另保留办公室原始许可。"""
     records = []
+    # 手臂和坐姿逻辑是前端源码，Python 包清单不会自动发现它们的许可。
+    for source in sorted((ROOT / "app/web/licenses").glob("*.txt")):
+        records.extend([f"==== {source.stem} ====\n", source.read_text(encoding="utf-8")])
     for dist in sorted(metadata.distributions(), key=lambda item: item.name.lower()):
         records.append(f"\n==== {dist.name} {dist.version} ====\n")
         for path in dist.files or []:
