@@ -14,6 +14,10 @@
 
 v0.3.0 增加了 2 张会议室背景、3 件家具、6 张背面站姿和 48 张步态图。逐文件比对上游 Git 对象，累计 72 张原图按文件名原样放入 `app/web/office/`。截图含相同素材。会议桌椅位置参考上游同版本会议室配置，在本地改为六人交错排座。办公室走道、图层遮挡、坐姿合成、轮次标签和点击交互在本仓库实现。素材名只用于图片选择，均不进入成员输入。没有引入影视主题、台词、老板席、上游聊天系统、终端、钩子或模型连接。后续可通过替换本地 PNG、WebP 与 `lab.js` 中的工位表更换外观。以 `tests/browser_smoke.py` 检查场景加载、日夜切换及六名成员的关联。
 
+## v0.4.0 会议室图层
+
+沿用上表的会议室、桌椅、绿植和人物素材。新增电视头像、电脑、纸笔、手臂和发言符号均在 [conference.js](../app/web/conference.js) 与 [lab.js](../app/web/lab.js) 中用 SVG 绘制，动画和透视定位见 [conference.css](../app/web/conference.css)。没有引入新素材包、外部服务或人物照片。替换头像时可独立更换 ClientPortrait 组件，演示用的截图只包含本地选项生成的虚拟形象。
+
 ## 运行与测试依赖
 
 由 [pyproject.toml](../pyproject.toml) 声明依赖，[uv.lock](../uv.lock) 固定解析结果。使用 Mesa 的模型与成员、FastAPI 与 Pydantic 的接口校验、Uvicorn 的本机服务、NiceGUI 随包的 Vue 与 Material 图标。图形为本地 SVG 和 CSS。SQLite 使用 Python 标准库。pytest、Ruff 与可选 Playwright 只用于开发验收。

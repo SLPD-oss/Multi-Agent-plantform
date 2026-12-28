@@ -1,3 +1,4 @@
+@import url("/assets/conference.css");
 /* 工作台使用本机字体和 NiceGUI 随包的图标。固定工具区，场景与检查栏各自滚动。 */
 :root {
   color-scheme: dark;
@@ -1540,11 +1541,11 @@
   text-align: center;
   padding: 27px 6px;
 }
-.write {
+.board-dialog .write {
   border-top: 1px solid #384151;
   padding-top: 8px;
 }
-.write .dialogfoot {
+.board-dialog .write .dialogfoot {
   margin-top: 10px;
   justify-content: space-between;
 }

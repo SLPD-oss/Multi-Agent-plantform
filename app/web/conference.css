@@ -1,0 +1,546 @@
+/* 电视贴合墙上原有的斜面。只有本机头像和通话提示在屏幕内绘制。 */
+.lab button.tv,
+.lab .look-preview {
+  background:
+    linear-gradient(145deg, #ffffff12 20%, transparent 20% 75%, #1b7e841c 75%),
+    radial-gradient(ellipse at 50% 85%, #7dcdbf 0%, #316471 53%, #152d48 100%);
+  overflow: hidden;
+}
+.lab button.tv {
+  position: absolute;
+  z-index: 270;
+  left: 74.86%;
+  top: 27.8%;
+  width: 10.92%;
+  height: 11.05%;
+  transform-origin: left top;
+  transform: skewY(22.45deg);
+  align-items: end;
+  container-type: inline-size;
+  box-shadow:
+    0 0 2cqw #87fff645,
+    inset 0 0 1.5cqw #0003;
+}
+.tv .portrait {
+  height: 93%;
+  width: 100%;
+  flex: none;
+}
+.lab button.tv.onair {
+  box-shadow:
+    0 0 2.7cqw #73f8eaad,
+    inset 0 0 0 1px #b9fff780;
+}
+.lab button.tv:hover,
+.lab button.tv:focus-visible {
+  outline: 2px solid #9eecd5;
+  outline-offset: 1px;
+}
+.tv span {
+  position: absolute;
+  bottom: 4%;
+  left: 3%;
+  background: #112535da;
+  color: #dcfff7;
+  font-size: clamp(7px, 9cqw, 15px);
+  line-height: 1.6;
+  padding: 0 3%;
+  border-radius: 3px;
+}
+.lab button.tv-label {
+  position: absolute;
+  z-index: 275;
+  left: 80.3%;
+  top: 23.5%;
+  transform: translate(-50%, -50%);
+  gap: 4px;
+  font-size: clamp(10px, 1.25cqw, 14px);
+  font-weight: 600;
+  color: #bdf8e5;
+  border: 1px solid #77e6c696;
+  background: #162833f5;
+  border-radius: 8px;
+  padding: 4px 9px;
+  box-shadow: 0 2px 6px #0a16295c;
+}
+.tv-label .material-icons {
+  font-size: 1.2em;
+}
+.tv-label:after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  border: 4px solid transparent;
+  border-top-color: #81d9c3;
+}
+.tv.onair + .tv-label {
+  color: #122b32;
+  background: var(--mint);
+}
+.audio-bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8cqw;
+  position: absolute;
+  right: 4%;
+  top: 5%;
+  height: 25%;
+}
+.audio-bars i {
+  background: #aaffeb;
+  width: 2.5cqw;
+  height: 70%;
+  animation: audio-level 0.72s steps(4) infinite alternate;
+}
+.audio-bars i:nth-child(2) {
+  height: 100%;
+  animation-delay: -0.43s;
+}
+.audio-bars i:nth-child(3) {
+  height: 88%;
+  animation-delay: -0.28s;
+}
+.audio-bars i:nth-child(4) {
+  height: 50%;
+  animation-delay: -0.61s;
+}
+@keyframes audio-level {
+  to {
+    transform: scaleY(0.18);
+  }
+}
+.portrait .eyes {
+  animation: blink 4.5s steps(1) infinite;
+  transform-origin: 50% 53%;
+}
+.portrait .lip {
+  animation: explain 0.52s steps(1) infinite;
+}
+@keyframes blink {
+  96%,
+  99% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.28);
+  }
+}
+@keyframes explain {
+  0%,
+  52%,
+  92% {
+    opacity: 1;
+  }
+  33%,
+  78% {
+    opacity: 0;
+  }
+}
+
+/* 桌面道具、执笔的手与键盘。远端的纸笔在桌面上，近排的人物在桌面前。 */
+.conferenceScene .stage .person.seated {
+  height: 13.8%;
+}
+.conferenceScene .person.seated .body-art {
+  transition:
+    translate 0.28s,
+    rotate 0.3s,
+    top 0.3s;
+  animation: none;
+}
+.conferenceScene .person.seated[data-activity='watch'] .body-art {
+  translate: 3% -3%;
+  rotate: 4deg;
+}
+.conferenceScene .person.seated[data-activity='listen'] .body-art {
+  animation: nod 2.4s steps(4) var(--delay) infinite;
+}
+.conferenceScene .person.seated[data-activity='speak'] .body-art {
+  top: -8%;
+  animation: speak 1.35s steps(5) infinite;
+}
+.conferenceScene .person.seated[data-activity='speak'] .nametag {
+  bottom: 109%;
+}
+.conferenceScene .person.seated[data-activity='read'] .body-art {
+  animation: page-scan 3.8s steps(5) var(--delay) infinite;
+}
+.conferenceScene .person.seated[data-activity='type'] .body-art {
+  animation: key-tap 1.6s steps(4) var(--delay) infinite;
+}
+.conferenceScene .person.seated[data-activity='write'] .body-art {
+  animation: page-scan 2.5s steps(4) var(--delay) infinite;
+  top: 3%;
+}
+@keyframes nod {
+  0%,
+  42%,
+  72%,
+  100% {
+    translate: 0 0;
+  }
+  57% {
+    translate: 0 4%;
+    rotate: -2deg;
+  }
+}
+@keyframes speak {
+  0%,
+  100% {
+    translate: 0 1%;
+    rotate: -2deg;
+  }
+  50% {
+    translate: 0 -2%;
+    rotate: 2deg;
+  }
+}
+@keyframes page-scan {
+  0%,
+  100% {
+    translate: -3% 3%;
+    rotate: -2deg;
+  }
+  60% {
+    translate: 2% 5%;
+    rotate: 2deg;
+  }
+}
+@keyframes key-tap {
+  0%,
+  100% {
+    translate: 0 3%;
+  }
+  45% {
+    translate: 1% 0%;
+  }
+}
+.desk-item {
+  position: absolute;
+  z-index: 530;
+  transform: translate(-50%, -50%);
+  width: 6.55%;
+  height: auto;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px #3523334a);
+}
+.desk-item.book {
+  width: 5.8%;
+}
+.desk-item .pen {
+  animation: writing 1.64s steps(9) var(--lag) infinite;
+  transform-origin: 28px 36px;
+}
+@keyframes writing {
+  0%,
+  100% {
+    transform: translate(-3px, 1px) rotate(-5deg);
+  }
+  30% {
+    transform: translate(6px, -4px) rotate(12deg);
+  }
+  42% {
+    transform: translate(1px, 5px) rotate(-4deg);
+  }
+  80% {
+    transform: translate(6px, 0) rotate(10deg);
+  }
+}
+.desk-item .leaf {
+  transform-origin: 23px 20px;
+  animation: turn-page 2s steps(8) var(--lag) infinite;
+}
+@keyframes turn-page {
+  0%,
+  35% {
+    transform: scaleX(1.6);
+    opacity: 0;
+  }
+  40%,
+  80% {
+    opacity: 1;
+  }
+  91%,
+  100% {
+    transform: scaleX(-1.5);
+    opacity: 0;
+  }
+}
+.desk-item .reading {
+  animation: lift 2.6s steps(5) var(--lag) infinite alternate;
+}
+@keyframes lift {
+  to {
+    translate: 0 -3px;
+  }
+}
+.desk-item .tap {
+  animation: typing 0.55s steps(2) infinite alternate;
+}
+.desk-item .tap + .tap {
+  animation-delay: -0.53s;
+}
+.desk-item.type .bars {
+  transform-origin: 22px -4px;
+  animation: meter-bars 2.6s steps(4) infinite alternate;
+}
+@keyframes typing {
+  to {
+    translate: 1px -3px;
+  }
+}
+@keyframes meter-bars {
+  to {
+    transform: scaleY(0.47);
+  }
+}
+.lab.still :is(.stage, .look-dialog) * {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+.conferenceScene.night .desk-item {
+  filter: brightness(0.84);
+}
+/* 字幕既是发言定位器，又允许在暂停状态手动浏览，不触碰实验的单步控制。 */
+.meeting-line {
+  z-index: 2;
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  display: flex;
+  width: max-content;
+  max-width: min(78%, 660px);
+  align-items: center;
+  background: #141a25f5;
+  border: 1px solid #628181;
+  border-radius: 12px;
+  box-shadow: 0 5px 20px #1118273d;
+}
+.lab .meeting-line .caption-text {
+  padding: 10px 15px;
+  gap: 12px;
+  white-space: normal;
+  text-align: left;
+  min-width: 0;
+  line-height: 1.6;
+}
+.caption-text strong {
+  color: var(--mint);
+  white-space: nowrap;
+}
+.caption-text span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.caption-text .material-icons {
+  font-size: 15px;
+  color: var(--muted);
+}
+.lab .meeting-line .next-speaker {
+  color: var(--mint);
+  border-left: 1px solid #465460;
+  padding: 3px 13px;
+  flex-shrink: 0;
+}
+.meeting-line .next-speaker i {
+  font-size: 21px;
+}
+.lab .full-agenda {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-top: 10px;
+}
+
+/* 在本地编辑器即时预览，保存时才写外观选项。 */
+.lab .look-dialog {
+  width: min(630px, 94vw);
+}
+.look-form > p {
+  margin-top: 6px;
+}
+.look-grid {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  gap: 24px;
+  margin: 23px 0 0;
+}
+.preview-panel {
+  align-self: center;
+  text-align: center;
+}
+.look-preview {
+  border: 1px solid #579794;
+  border-radius: 15px;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: flex-end;
+}
+.look-preview svg {
+  width: 100%;
+  height: 95%;
+}
+.lab .preview-panel .btn {
+  margin-top: 14px;
+  color: var(--mint);
+  font-size: 13px;
+}
+.look-options fieldset {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0 0 13px;
+}
+.look-options legend {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #adbbcc;
+}
+.lab .look-options button {
+  min-height: 30px;
+  font-size: 13px;
+  border-radius: 7px;
+  background: #272f3c;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+}
+.lab .look-options button[aria-pressed='true'] {
+  color: var(--mint);
+  border-color: var(--mint);
+  background: #263e42;
+}
+.lab .look-options .swatch {
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  padding: 0;
+  border: 1px solid #ffffff30;
+}
+.lab .look-options .swatch[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px #191e27,
+    0 0 0 3px var(--mint);
+  border-color: transparent;
+}
+.lab .look-options .swatch i {
+  color: white;
+  text-shadow: 0 1px 4px #000b;
+}
+@media (max-width: 860px), (max-height: 700px) {
+  .meeting-line {
+    bottom: 55px;
+    max-width: 88%;
+  }
+  .lab .meeting-line .caption-text {
+    padding: 5px 9px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .caption-text span {
+    -webkit-line-clamp: 1;
+  }
+}
+@media (max-width: 720px) {
+  .lab button.tv-label {
+    top: 22%;
+    padding: 2px 5px;
+    font-size: 9px;
+  }
+  .lab .tv-label i,
+  .tv span {
+    display: none;
+  }
+  .lab .meeting-line .next-speaker {
+    padding: 3px 8px;
+  }
+  .lab .meeting-line {
+    bottom: 52px;
+  }
+}
+@media (max-width: 580px) {
+  .look-grid {
+    display: block;
+    margin-top: 12px;
+  }
+  .preview-panel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    margin-bottom: 13px;
+  }
+  .look-preview {
+    width: 118px;
+  }
+  .look-options fieldset {
+    gap: 6px;
+    margin: 0 0 9px;
+  }
+  .lab .look-options button:not(.swatch) {
+    font-size: 12px;
+    padding: 3px 7px;
+  }
+}
+
+/* 近排工牌放在椅背下方，避免遮住纸、键盘和手。 */
+.conferenceScene .person.seated[data-side='near'] .nametag {
+  top: 97%;
+  bottom: auto;
+}
+.conferenceScene .person[data-side='near'] .nametag:after {
+  top: auto;
+  bottom: 100%;
+  transform: rotate(180deg);
+}
+.conferenceScene .person .voice {
+  position: absolute;
+  right: -4%;
+  top: 2%;
+  width: 29%;
+  animation: callout 0.84s steps(2) infinite alternate;
+}
+.conferenceScene .person .voice.reverse {
+  left: -4%;
+  right: auto;
+  scale: -1 1;
+}
+@keyframes callout {
+  from {
+    translate: 0 2px;
+  }
+  to {
+    translate: 0 -2px;
+  }
+}
+@media (max-height: 780px) and (min-width: 721px) {
+  .conferenceScene .stage {
+    top: 47%;
+  }
+  .lab .meeting-line {
+    bottom: 60px;
+  }
+  .lab .meeting-line .caption-text {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 720px) {
+  .conferenceScene .stage {
+    top: 48%;
+  }
+  .lab .look-options fieldset {
+    gap: 5px;
+  }
+  .lab .tv-label i {
+    display: none;
+  }
+}

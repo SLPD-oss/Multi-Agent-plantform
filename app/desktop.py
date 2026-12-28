@@ -109,6 +109,13 @@ def window(base, report=None):
             win.evaluate_js("document.querySelector('.rooms button:last-child').click()")
             wait_for("document.querySelectorAll('.attendees button').length === 6")
             wait_for("Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)")
+            # 本地模块必须在两个平台的原生内核中加载，确保电视及全部桌面道具已渲染。
+            wait_for("document.querySelectorAll('.desk-item').length === 6")
+            wait_for("!!document.querySelector('.tv .portrait')")
+            win.evaluate_js("document.querySelector('.tv').click()")
+            wait_for("!!document.querySelector('.look-preview .portrait')")
+            win.evaluate_js("document.querySelector('.dialog .close').click()")
+            wait_for("!document.querySelector('.dialog')")
             checks.append("meeting")
             win.evaluate_js("document.querySelector('.rooms button:first-child').click()")
             wait_for("document.querySelectorAll('.rowbtn').length === 6")

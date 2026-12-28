@@ -1,15 +1,17 @@
 # Agent Lab · 多智能体实验室
 
-**v0.3.0 桌面应用**　[下载 Windows 或 Mac 安装包](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/latest) · [更新报告](reports/0.3.0/update.md) · [问题修复报告](reports/0.3.0/fixes.md)
+**v0.4.0 桌面应用**　[下载 Windows 或 Mac 安装包](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/latest) · [更新报告](reports/0.4.0/update.md) · [问题修复报告](reports/0.4.0/fixes.md)
 
 在 Releases 页的 Assets 中按设备选择 ZIP。压缩包内含实验室、Python 运行环境、依赖和中文安装说明。GitHub 自动生成的 Source code 供开发者使用。
 
 | 设备 | 下载文件 | 安装方式 |
 | --- | --- | --- |
-| Windows 11 x64 | [Windows-x64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.3.0/AgentLab-0.3.0-Windows-x64.zip) | 全部解压，双击 `AgentLab-Setup-x64.exe`，安装后从开始菜单打开 |
-| Mac M1 等 Apple Silicon | [macOS-arm64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.3.0/AgentLab-0.3.0-macOS-arm64.zip) | 在 Finder 中解压，将 `Agent Lab.app` 拖进「应用程序」 |
+| Windows 11 x64 | [Windows-x64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.4.0/AgentLab-0.4.0-Windows-x64.zip) | 全部解压，双击 `AgentLab-Setup-x64.exe`，安装后从开始菜单打开 |
+| Mac M1 等 Apple Silicon | [macOS-arm64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.4.0/AgentLab-0.4.0-macOS-arm64.zip) | 在 Finder 中解压，将 `Agent Lab.app` 拖进「应用程序」 |
 
 Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代码签名，Mac 仅有本地临时签名，未通过 Apple 公证。首次打开可能出现系统警告或阻止启动。请核对发行页的 SHA256SUMS.txt 和设备安全设置。详见 [Windows 说明](desktop/windows.txt) 和 [Mac 说明](desktop/macos.txt)。
+
+**协作版 v0.3.0**　[更新报告](reports/0.3.0/update.md) · [问题修复报告](reports/0.3.0/fixes.md)
 
 **桌面首版 v0.2.0**　[更新报告](reports/0.2.0/update.md) · [问题修复报告](reports/0.2.0/fixes.md)
 
@@ -23,12 +25,22 @@ Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代�
 
 ![六人办公室，成员离座交流并显示对应轮次的留言](docs/screenshots/conversation.png)
 
+## 会议室里的你
+
+切换到会议室，点击墙上的电视或「我的形象」。在[像素形象编辑器](docs/screenshots/avatar.png)里选择发型、发色、肤色、上衣和眼镜，或者点「换个造型」随机搭配。保存后，桌面端重启也会记住这套造型。
+
+- 你以甲方身份发布委托。输入议题并点击「召集会议」，成员会[看向屏幕](docs/screenshots/briefing.png)。点下方的任务字幕可以展开全文。头像只在本机显示，不占用成员名额，不授予任何职位或额外权限。
+- 点击「征集意见」，成员会在讨论中转头、翻页、写字或用电脑。字幕和侧栏同步标出发言人。点击字幕右侧「下一位」只回放已提交的发言。点击「继续讨论」才会再推进一轮。
+- 右上角可暂停人物动画，仍能手动翻看发言。桌面小道具、手势和画面播放顺序均不作为实验观测数据。形象设置独立保存在本机数据目录的 `lab.appearance.json` 中，无需上传真人照片，不进入成员输入或导出包。
+
+![会议室内成员轮流讨论、记笔记并查看笔记本电脑](docs/screenshots/discussion.png)
+
 ## 走动、留言和会议
 
 - **看交流**　成员在电脑前落座、起身、沿走道靠近。字幕引用公开记录，点击可打开[公共留言板](docs/screenshots/board.png)。右上角小人图标控制动画。动画与实验时钟独立，暂停实验时仍可观看。走动路线和停留时间没有研究统计含义。
 - **公共留言**　点击门右边贴着便签的白板。按轮次查看成员的发言与回复，点轮次可追溯原始行动。研究者可发布留言，成员只读最近两轮。单人或隔离实验关闭共享渠道。
 - **单独任务**　点小人 → 单独布置任务 → 发送任务 → 单步。只有该成员在下一轮收到任务。含“验算”“试算”或“计算”时脚本提交当前题面的示例方案，其他任务用私人笔记确认。
-- **集体任务**　切至[会议室](docs/screenshots/meeting.png)，写下议题，点「召集会议」再「征集意见」。首轮提出方案，点「继续讨论」让成员对照此前提案。配送议题可写“运费”或“线路”来查看细项。选择「查看验算」可独立检查，返回现场后点「选用此案」并确认。也可以直接结束讨论，保留记录。
+- **集体任务**　切至[会议室](docs/screenshots/briefing.png)，写下议题，点「召集会议」再「征集意见」。首轮提出方案，点「继续讨论」让成员对照此前提案。配送议题可写“运费”或“线路”来查看细项。选择「查看验算」可独立检查，返回现场后点「选用此案」并确认。也可以直接结束讨论，保留记录。
 - **实验边界**　就绪或暂停时下达指令。切换场景、回看、试算和确认不消耗额度，推进讨论使用正常轮次和每人一份模拟额度。连续运行会连续讨论，选案前请暂停。单独任务尚未投递时请先推进一轮。研究者发言、派发任务或开会会标记干预，请把自然观察实验分开运行。
 
 升级前退出旧版并备份用户目录下的 `.agent-lab`。打开旧库时自动补建指令表，从已成功提交的公开消息恢复历史留言。旧消息缺失的回复关系保持空白。

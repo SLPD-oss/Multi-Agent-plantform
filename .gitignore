@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 *.sqlite*
 *.db
+*.appearance.json
 .local/
 data/
 exports/

@@ -8,6 +8,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response
 
 from app import __version__
+from app.appearance import register_appearance
 from app.core.contracts import Command, Config, Conflict, Direction, Strict
 from app.core.controller import Controller
 from app.core.export import archive
@@ -39,6 +40,7 @@ def create_api(path: Path, demo=False):
         title="多智能体实验室", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
     )
     api.state.controller = controller
+    register_appearance(api, path.with_suffix(".appearance.json"))
 
     @api.middleware("http")
     async def local_write(request: Request, call_next):
