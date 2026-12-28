@@ -1,0 +1,20 @@
+Agent Lab 0.1.1 · 本地验收记录
+从 Git 暂存区复制到空目录，使用已缓存依赖。下列输出省略本机路径、会话标识和依赖安装明细。
+Linux x86_64 3.12.14 pytest 9.2.0 ruff 0.17.8 playwright 1.66.1
+
+$ uv sync --offline --frozen --group browser
+Creating virtual environment at: .venv
+Installed 66 packages in 86ms
+$ uv run --offline --frozen --group browser ruff check app tests scripts
+All checks passed!
+$ uv run --offline --frozen --group browser ruff format --check app tests scripts
+21 files already formatted
+$ uv run --offline --frozen --group browser python -m pytest -q
+28 passed in 10.18s
+$ AGENT_LAB_CHROMIUM=/usr/bin/chromium uv run --offline --frozen --group browser python tests/browser_smoke.py
+PASS 156.0.8078.79 六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏，外部请求 0
+
+$ python -m pytest -q tests/test_rounds.py -k "coarse or old_world"
+2 passed, 12 deselected in 1.64s
+跨版本实际验证使用 Git 归档 a0028b9 下的 app 创建 T1 六人世界并单步，退出解释器后用本版打开同一 SQLite 文件，继续单步并导出。
+PASS real database upgrade 0.1.0 -> 0.1.1, 6 + 6 events, 12 requests, first receipt 797

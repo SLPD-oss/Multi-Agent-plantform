@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -33,7 +33,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         shell: bash
         run: python scripts/check_reports.py "$BASE"
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --frozen --group browser
       - run: uv run --frozen --group browser ruff check app tests scripts
       - run: uv run --frozen --group browser ruff format --check app tests scripts

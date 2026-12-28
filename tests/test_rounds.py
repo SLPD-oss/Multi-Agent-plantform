@@ -283,3 +283,41 @@ def test_document_versions_and_action_limit(store):
     assert third["phase"] == "done" and third["events"][0]["view"]["files"][0]["text"] == "确认草稿"
     with pytest.raises(Conflict):
         step(c, rid)
+
+
+def test_expired_timeout_ignores_coarse_elapsed_timer(store, monkeypatch):
+    """模拟耗时统计未走到下一刻度，但事件循环已发出超时取消。"""
+
+    class Delayed(MockGateway):
+        async def decide(self, view):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                return {"kind": "POST", "text": "已过截止时间"}
+
+    monkeypatch.setattr("app.core.controller.perf_counter", lambda: 42.0)
+    rid = store.create(Config(members=1))
+    event = step(Controller(store, Delayed, 0.03), rid)["events"][0]
+    assert event["status"] == "late"
+    assert event["raw"]["text"] == "已过截止时间"
+    assert not store.snapshot(rid)[1]["posts"]
+    assert store.read(rid)["ledger"] == {"requests": 1, "spent": 1, "pending": 0}
+
+
+def test_old_world_keeps_its_version(store):
+    from app import __version__
+
+    rid = store.create(Config())
+    # 旧版数据缺少版本字段。恢复和导出不得给早期事件补上新内核的版本号。
+    with store.db(True) as db:
+        db.execute("UPDATE frames SET state=json_remove(state, '$.created_with') WHERE run=?", (rid,))
+    c = Controller(store)
+    step(c, rid)
+    with store.db(True) as db:
+        db.execute("UPDATE events SET body=json_remove(body, '$.core') WHERE run=?", (rid,))
+    step(c, rid)
+    with ZipFile(BytesIO(archive(store, rid))) as z:
+        meta = json.loads(z.read("config.json"))
+        assert meta["core"] == "0.1.0" and meta["exported_with"] == __version__
+        versions = [json.loads(line)["core"] for line in z.read("events.jsonl").splitlines()]
+        assert versions == ["0.1.0"] * 6 + [__version__] * 6

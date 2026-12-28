@@ -1,8 +1,10 @@
 # Agent Lab · 多智能体实验室
 
-**v0.1.0　M0 单机离线版**　[首版交付](reports/0.1.0/update.md) · [首版修复](reports/0.1.0/fixes.md) · [验收记录](reports/0.1.0/verification.txt)
+**M0 单机离线版**　[首版交付](reports/0.1.0/update.md) · [首版修复](reports/0.1.0/fixes.md) · [验收记录](reports/0.1.0/verification.txt)
 
-**最新维护修订 0.1.0-r1**　[更新报告](reports/0.1.0-r1/update.md) · [问题修复报告](reports/0.1.0-r1/fixes.md) · [跨平台验收](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)
+**最新版本 v0.1.1**　[更新报告](reports/0.1.1/update.md) · [问题修复报告](reports/0.1.1/fixes.md) · [跨平台验收](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)
+
+[0.1.0-r1 维护更新](reports/0.1.0-r1/update.md) · [编码兼容修复](reports/0.1.0-r1/fixes.md)
 
 用 Claude Office 的像素办公室观察一组没有预设职位的成员。单击工位查看某一轮实际收到的信息、提交的动作及回执。第一套任务是六人三仓配送，另附一个序列排序任务，用于验证场景可替换。
 

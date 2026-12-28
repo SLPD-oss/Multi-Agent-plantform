@@ -22,11 +22,14 @@ class DirectExecutor:
     async def _send(self, request, view):
         start = perf_counter()
         response = None
+        # 取消与截止判定共用事件循环时钟。独立计时器只统计耗时，避免跨系统时钟精度不同。
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.timeout
         try:
-            async with asyncio.timeout(self.timeout):
+            async with asyncio.timeout_at(deadline) as timer:
                 response = await self.gateway.decide(deepcopy(view))
-            # 即使执行器吞掉取消并迟到返回，也只能保留诊断，不能补进世界。
-            status = "late" if perf_counter() - start > self.timeout else "ok"
+            # 有些执行器捕获取消后仍返回。保留迟到诊断和用量，禁止动作进入世界。
+            status = "late" if timer.expired() or loop.time() >= deadline else "ok"
         except TimeoutError:
             status = "timeout"
         self.store.settle(request, status, response, round((perf_counter() - start) * 1000))

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from app import __version__
 from app.core.contracts import Command, Config, Conflict
 from app.core.world import initial_state
 from app.scenarios import scene_for
@@ -72,6 +73,7 @@ class Store:
         task = scene.task()
         # 题面与初案回执也随快照冻结。回放、导出均不需要再次调用验算工具。
         state = initial_state()
+        state["created_with"] = __version__
         initial = scene.check(task["initial"])
         state.update(task=task, initial=initial, initial_score=scene.score(initial))
         rid = uuid4().hex
@@ -226,7 +228,7 @@ class Store:
                         e["status"],
                         e.get("action", {}).get("kind"),
                         e["request"],
-                        encode({k: v for k, v in e.items() if k != "raw"}),
+                        encode({"core": __version__, **{k: v for k, v in e.items() if k != "raw"}}),
                     ),
                 )
             db.execute("INSERT INTO frames VALUES(?,?,?)", (rid, turn, encode(state)))
@@ -259,6 +261,8 @@ class Store:
             args.append(limit)
         for r in db.execute(sql, args):
             event = json.loads(r["body"])
+            # 0.1.0 尚无版本字段。读取旧记录时补充显示，不改变原数据。
+            event.setdefault("core", "0.1.0")
             seq = (r["turn"] - 1) * members + int(event["actor"][1:])
             yield dict(
                 **event,

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, Response
 
+from app import __version__
 from app.core.contracts import Command, Config, Conflict, Strict
 from app.core.controller import Controller
 from app.core.export import archive
@@ -35,7 +36,7 @@ def create_api(path: Path, demo=False):
         await controller.close()
 
     api = FastAPI(
-        title="多智能体实验室", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None
+        title="多智能体实验室", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None
     )
     api.state.controller = controller
 

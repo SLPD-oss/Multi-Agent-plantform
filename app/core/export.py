@@ -6,6 +6,7 @@ from io import BytesIO, StringIO
 from uuid import NAMESPACE_URL, uuid5
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from app import __version__
 from app.core.store import Store, encode
 
 
@@ -52,7 +53,16 @@ def archive(store: Store, rid: str) -> bytes:
         # 不包含自由输入的实验名称。哈希按解压后文件计算，避免 ZIP 时间戳干扰重复识别。
         config = {k: v for k, v in cfg.items() if k != "title"}
         out.writestr(
-            "config.json", encode({"core": "0.1.0", "run": rid, "config": config, "task": state["task"]})
+            "config.json",
+            encode(
+                {
+                    "core": state.get("created_with", "0.1.0"),
+                    "exported_with": __version__,
+                    "run": rid,
+                    "config": config,
+                    "task": state["task"],
+                }
+            ),
         )
         faults = [
             dict(row)
