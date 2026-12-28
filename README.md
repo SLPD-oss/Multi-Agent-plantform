@@ -1,8 +1,19 @@
 # Agent Lab · 多智能体实验室
 
+**v0.2.0 桌面应用**　[下载 Windows 或 Mac 安装包](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/latest) · [更新报告](reports/0.2.0/update.md) · [问题修复报告](reports/0.2.0/fixes.md)
+
+在 Releases 页的 Assets 中按设备选择 ZIP。压缩包内含实验室、Python 运行环境、依赖和中文安装说明。GitHub 自动生成的 Source code 供开发者使用。
+
+| 设备 | 下载文件 | 安装方式 |
+| --- | --- | --- |
+| Windows 11 x64 | [Windows-x64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.2.0/AgentLab-0.2.0-Windows-x64.zip) | 全部解压，双击 `AgentLab-Setup-x64.exe`，安装后从开始菜单打开 |
+| Mac M1 等 Apple Silicon | [macOS-arm64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.2.0/AgentLab-0.2.0-macOS-arm64.zip) | 在 Finder 中解压，将 `Agent Lab.app` 拖进「应用程序」 |
+
+Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代码签名，Mac 仅有本地临时签名，未通过 Apple 公证。首次打开可能出现系统警告或阻止启动。请核对发行页的 SHA256SUMS.txt 和设备安全设置。详见 [Windows 说明](desktop/windows.txt) 和 [Mac 说明](desktop/macos.txt)。
+
 **M0 单机离线版**　[首版交付](reports/0.1.0/update.md) · [首版修复](reports/0.1.0/fixes.md) · [验收记录](reports/0.1.0/verification.txt)
 
-**最新版本 v0.1.1**　[更新报告](reports/0.1.1/update.md) · [问题修复报告](reports/0.1.1/fixes.md) · [跨平台验收](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)
+**内核维护版 v0.1.1**　[更新报告](reports/0.1.1/update.md) · [问题修复报告](reports/0.1.1/fixes.md) · [跨平台验收](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)
 
 [0.1.0-r1 维护更新](reports/0.1.0-r1/update.md) · [编码兼容修复](reports/0.1.0-r1/fixes.md)
 
@@ -12,7 +23,7 @@
 
 **当前成员按固定脚本行动，适合检验实验流程。** 没有模型权重、真实 API 调用、训练或资金支出。样例不能用于推断真实智能体自主分工、领导形成或论文效应。
 
-## 本机运行
+## 从源码运行浏览器版
 
 使用 [uv](https://docs.astral.sh/uv/getting-started/installation/) 和 Python 3.12。首次安装依赖需要联网。Windows PowerShell、macOS 终端和 Linux 终端均可在仓库根目录执行下列命令。
 
@@ -30,7 +41,7 @@ uv run --frozen --offline python -m app
 - **核对异常**　已保存的回复在重试时复用。在途请求若中断且结果未知，系统会暂停。研究者确认核对后，每条未知请求计 1 份模拟额度并注明结果缺失，再单步补交。此规则只用于 M0 模拟账本。
 - **导出**　顶部「导出」下载完整运行的脱敏 ZIP。单独提供 `blind.csv` 给盲评人，整个 ZIP 含实验条件。初案、最佳成员提交和团队采纳分列。未出现有效提交或未开放采纳时该列留空。
 
-服务只监听本机，一个进程、一次推进一个世界。数据库默认保存在用户主目录的 `.agent-lab/lab.sqlite3`，其中含未脱敏研究者记录。关闭服务后备份整个目录。可用环境变量 `AGENT_LAB_DATA` 和 `AGENT_LAB_PORT` 指定其他目录或端口。不要将研究者接口暴露到公网上。
+桌面版使用系统分配的本机端口，关闭窗口会停止服务。源码浏览器版使用下述端口设置。两种入口共用同一份实验数据，同一数据目录同时只运行一个进程。数据库默认保存在用户主目录的 `.agent-lab/lab.sqlite3`，其中含未脱敏研究者记录。关闭服务后备份整个目录。可用环境变量 `AGENT_LAB_DATA` 和 `AGENT_LAB_PORT` 指定其他目录或端口。不要将研究者接口暴露到公网上。
 
 ## 验收与归档
 
@@ -50,6 +61,12 @@ uv run --frozen --group browser python tests/browser_smoke.py
 ```sh
 uv run --frozen --offline python -m app.merge device-a.zip device-b.zip --output combined.csv
 ```
+
+## 桌面版构建
+
+在目标系统使用 `uv sync --frozen --group desktop`，然后依次运行 `uv run --no-sync python desktop/bundle.py` 和 `uv run --no-sync python desktop/package.py`。Windows 构建机还需 Inno Setup 6。Mac 构建机使用 Apple Silicon 和系统签名工具。第二步会从新建压缩包解压、在临时目录安装并运行一轮本机验收。
+
+[桌面入口](desktop/launcher.py) 管理启动提示和测试模式，[本机服务](app/desktop.py) 管理窗口、线程及退出时结算。GitHub 仅在主分支提交说明以 `release: ` 开头时构建候选安装包。发布还需三个平台测试、两份成品验收和对应版本的发布说明全部就绪。
 
 ## 代码审阅
 

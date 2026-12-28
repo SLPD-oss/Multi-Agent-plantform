@@ -1,10 +1,11 @@
 [project]
 name = "agent-lab"
-version = "0.1.1"
+version = "0.2.0"
 description = "多智能体实验大基底 · 单机实验室"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "mesa==3.5.5",
+    "filelock>=3.19,<4",
     "fastapi>=0.120,<1",
     "pydantic>=2.11,<3",
     "uvicorn[standard]>=0.35,<1",
@@ -14,6 +15,11 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest>=8,<10", "httpx2>=2,<3", "ruff>=0.12,<1"]
 browser = ["playwright>=1.52,<2"]
+desktop = [
+    "pillow>=11,<13",
+    "pyinstaller>=6.16,<7",
+    "pywebview>=6.1,<7",
+]
 
 [tool.uv]
 package = false

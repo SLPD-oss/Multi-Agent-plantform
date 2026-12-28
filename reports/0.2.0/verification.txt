@@ -1,0 +1,15 @@
+Agent Lab 0.2.0 · 本地验证
+Linux x86_64 / Python 3.12 / PyInstaller 6.22.3 / pywebview 6.2.1
+在已有环境执行以下检查，省略会话标识与机器路径。
+
+$ uv sync --frozen --group desktop --group browser
+$ uv run --no-sync ruff check app tests scripts desktop
+All checks passed!
+$ uv run --no-sync ruff format --check app tests scripts desktop
+27 files already formatted
+$ uv run --no-sync python -m pytest -q
+31 passed in 13.01s
+$ AGENT_LAB_CHROMIUM=/usr/bin/chromium uv run --no-sync python tests/browser_smoke.py
+PASS 156.0.8078.79 六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏，外部请求 0
+额外检查使用 desktop/bundle.py 生成临时 Linux 副本，补齐本机发行版证书清单后运行 --server-check，并用 browser_smoke.exercise 连接临时服务。
+PASS 156.0.8078.79 六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏，外部请求 0

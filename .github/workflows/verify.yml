@@ -35,8 +35,81 @@ jobs:
         run: python scripts/check_reports.py "$BASE"
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --frozen --group browser
-      - run: uv run --frozen --group browser ruff check app tests scripts
-      - run: uv run --frozen --group browser ruff format --check app tests scripts
+      - run: uv run --frozen --group browser ruff check app tests scripts desktop
+      - run: uv run --frozen --group browser ruff format --check app tests scripts desktop
       - run: uv run --frozen --group browser python -m pytest -q
       - run: uv run --frozen --group browser playwright install chromium
       - run: uv run --frozen --group browser python tests/browser_smoke.py
+
+  # 只有主分支明确标为 release 的提交才制作候选安装包。构建任务不给写权限。
+  desktop:
+    if: >-
+      github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: ')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen --no-dev --group desktop
+      - name: 准备 Windows 安装器
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress --version=6.4.3
+          }
+      - name: 构建包含 Python 和界面资源的应用
+        run: uv run --no-sync python desktop/bundle.py
+      - name: 压缩、解压、安装并启动原生窗口验收
+        run: uv run --no-sync python desktop/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: release/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [verify, desktop]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: ')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: desktop-*
+          path: release
+          merge-multiple: true
+      - name: 校验两种安装包并发布对应版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          test -s "reports/$version/release.md"
+          cd release
+          win="AgentLab-$version-Windows-x64.zip"
+          mac="AgentLab-$version-macOS-arm64.zip"
+          unzip -tq "$win"
+          unzip -tq "$mac"
+          sha256sum "$win" "$mac" > SHA256SUMS.txt
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Agent Lab v$version · 桌面安装版" --notes-file "../reports/$version/release.md" \
+            "$win" "$mac" SHA256SUMS.txt

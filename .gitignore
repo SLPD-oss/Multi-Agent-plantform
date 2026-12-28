@@ -13,3 +13,6 @@ exports/
 !.env.example
 .coverage
 .DS_Store
+/dist/
+/build/
+/release/

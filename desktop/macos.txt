@@ -1,0 +1,17 @@
+Agent Lab · 多智能体实验室  |  Mac Apple Silicon
+
+1. 在 Finder 中双击 ZIP 解压。将 Agent Lab.app 拖到「应用程序」文件夹。
+2. 从「应用程序」启动 Agent Lab，无需安装 Python。
+3. 首次打开为六人配送示例，已暂停在第 3 轮。点选工位查看行动，点「新建实验」从零开始。
+
+本版面向 macOS 15 上的 Apple Silicon 芯片（含 M1），使用系统 WebKit。
+应用带本地临时签名，未进行 Apple Developer ID 签名和公证。系统可能阻止首次打开。
+请从本项目 GitHub Releases 下载并核对 SHA256SUMS.txt，遵循系统的安全提示。
+Apple 官方说明 https://support.apple.com/zh-cn/102445
+
+关闭窗口会结束本机服务。实验数据库保存在 ~/.agent-lab/lab.sqlite3。
+备份时请先退出应用。在 Finder 中使用「前往文件夹」输入 ~/.agent-lab 即可访问。
+卸载时将 Agent Lab.app 移到废纸篓，实验数据会保留。
+
+仅限离线脚本模拟，无真实大模型调用或费用。原始实验资料请勿公开分享。
+项目 https://github.com/SLPD-oss/Multi-Agent-plantform

@@ -16,3 +16,7 @@
 ## 运行与测试依赖
 
 由 [pyproject.toml](../pyproject.toml) 声明依赖，[uv.lock](../uv.lock) 固定解析结果。使用 Mesa 的模型与成员、FastAPI 与 Pydantic 的接口校验、Uvicorn 的本机服务、NiceGUI 随包的 Vue 与 Material 图标。图形为本地 SVG 和 CSS。SQLite 使用 Python 标准库。pytest、Ruff 与可选 Playwright 只用于开发验收。
+
+## v0.2.0 桌面封装
+
+使用 pywebview 6.2.1（BSD-3-Clause）调用系统的 WebView2 或 WebKit，filelock 3.32.7（MIT）负责单实例目录锁。PyInstaller 6.22.3 使用其应用分发例外打包，Pillow 12.3.0 用于构建本项目徽标。Windows 安装向导由 Inno Setup 6 编译。构建脚本从依赖发行包汇集版本与可用许可文本到 THIRD-PARTY.txt，并随包保留本项目及 Claude Office 的许可文件。桌面层可独立替换，源码版通过同一 `app/server.py` 运行。依赖精确解析见 uv.lock，平台验收入口见 desktop/package.py。
