@@ -7,6 +7,7 @@ from uuid import NAMESPACE_URL, uuid5
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from app import __version__
+from app.core import office
 from app.core.collaboration import directions
 from app.core.store import Store, encode
 
@@ -25,7 +26,20 @@ def scrub(value):
     if isinstance(value, dict):
         return {
             k: scrub(v)
-            if k not in {"text", "notes", "error", "name", "job", "trait", "memo", "public_jobs"}
+            if k
+            not in {
+                "text",
+                "notes",
+                "error",
+                "name",
+                "job",
+                "trait",
+                "memo",
+                "public_jobs",
+                "identities",
+                "handoffs",
+                "reception",
+            }
             else "[已隐藏]"
             for k, v in value.items()
             if k != "raw"
@@ -44,11 +58,13 @@ def archive(store: Store, rid: str) -> bytes:
         initial = state["initial_score"]
         best = state["best"]
         orders = directions(db, rid, run["turn"])
+        log = office.redacted(office.entries(db, rid, run["turn"]))
+        changes = [e for e in log if e["op"] not in office.CONTROLS]
         selected = next((o for o in reversed(orders) if o["op"] == "decide"), None)
         sample = uuid5(NAMESPACE_URL, rid).hex[:16]
         conditions = {
             "source": "mock",
-            "intervention": bool(orders or cfg.get("profiles")),
+            "intervention": bool(orders or changes or cfg.get("profiles")),
             "case": cfg["case"],
             "members": cfg["members"],
             "isolation": cfg["isolation"],
@@ -67,6 +83,7 @@ def archive(store: Store, rid: str) -> bytes:
                     "config": scrub(config),
                     "task": state["task"],
                     "directions": scrub(orders),
+                    "office": log,
                 }
             ),
         )
@@ -84,7 +101,9 @@ def archive(store: Store, rid: str) -> bytes:
                 tags = {
                     **conditions,
                     "intervention": bool(
-                        cfg.get("profiles") or (orders and e["round"] > orders[0]["round"])
+                        cfg.get("profiles")
+                        or (orders and e["round"] > orders[0]["round"])
+                        or (changes and e["round"] > changes[0]["round"])
                     ),
                 }
                 stream.write((encode(dict(**scrub(e), **tags)) + "\n").encode())

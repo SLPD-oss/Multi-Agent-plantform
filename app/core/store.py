@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app import __version__
-from app.core import collaboration
+from app.core import collaboration, office
 from app.core.contracts import Command, Config, Conflict, Direction
 from app.core.world import initial_state
 from app.scenarios import scene_for
@@ -50,7 +50,7 @@ class Store:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.db(write=True) as db:
-            db.executescript(SCHEMA)
+            db.executescript(SCHEMA + office.SCHEMA)
             # 进程退出后不自动续跑；在途请求不能假定免费，也不能自动重发。
             db.execute("""INSERT INTO faults SELECT id,turn+1,'interrupted' FROM runs
                           WHERE phase IN ('running','stepping','pausing','stopping')""")
@@ -118,9 +118,13 @@ class Store:
             raise KeyError("此轮尚未提交")
         return json.loads(row[0])
 
-    def issue(self, rid, cmd: Direction):
+    def issue(self, rid, cmd: Direction | office.Change):
         with self.db(True) as db:
-            collaboration.issue(db, self._run(db, rid), cmd)
+            run = self._run(db, rid)
+            if isinstance(cmd, office.Change):
+                office.issue(db, run, cmd)
+            else:
+                collaboration.issue(db, run, cmd, office.project(db, run, run["turn"]))
             return self._run(db, rid)
 
     def snapshot(self, rid, *, prepare=False):
@@ -129,7 +133,20 @@ class Store:
             frame = self.frame(db, rid, run["turn"])
             if prepare:
                 panel = collaboration.project(db, run, run["turn"])
-                frame["_inbox"] = collaboration.inbox(panel, run["turn"])
+                s = office.project(db, run, run["turn"])
+                frame["_inbox"] = collaboration.inbox(office.prepare(panel, s, run), run["turn"])
+                office.inject(frame["_inbox"], s, run)
+                # 中断后跨班补交，沿用已冻结的那一轮班次，下一轮才接收新班次信息。
+                prior = db.execute(
+                    "SELECT view FROM attempts WHERE run=? AND turn=? LIMIT 1", (rid, run["turn"] + 1)
+                ).fetchone()
+                if prior:
+                    shift = json.loads(prior[0]).get("shift")
+                    for view in frame["_inbox"]["personal"].values():
+                        if shift is not None:
+                            view["shift"] = shift
+                        else:
+                            view.pop("shift", None)
                 # 0.5 及更早实验不改变既有会议动作集合，确保中断后仍能复用原账本。
                 if "profiles" not in run["config"]:
                     frame["_inbox"]["legacy_meeting"] = True
@@ -148,7 +165,25 @@ class Store:
             if cmd.version != run["version"]:
                 raise Conflict("世界版本已更新，请刷新后重试")
             phase = run["phase"]
-            if cmd.op in ("step", "start") and phase in ("ready", "paused"):
+            s = office.project(db, run, run["turn"])
+            if cmd.op == "clockout" and phase in (
+                "ready",
+                "paused",
+                "running",
+                "stepping",
+                "pausing",
+                "review",
+            ):
+                office.require(not s["off"], "已经下班")
+                # 先关新派发，正在结算的整轮继续提交。班次独立保存，重启不会自动上班。
+                if phase != "review":
+                    phase = "pausing" if busy else "paused"
+                office.append(db, run, "clockout")
+            elif cmd.op == "clockin" and phase in ("ready", "paused"):
+                office.require(s["off"], "已经上班")
+                office.append(db, run, "clockin")
+            elif cmd.op in ("step", "start") and phase in ("ready", "paused"):
+                office.require(not s["off"], "请先上班")
                 # 一台机器同时只能推进一个世界，暂停后可切换；历史查询不占用运行位。
                 if db.execute(
                     """SELECT 1 FROM runs WHERE id<>? AND
@@ -169,8 +204,13 @@ class Store:
                 phase = "paused"
             else:
                 raise Conflict("当前状态不接受此操作")
+            if cmd.op in ("pause", "start", "stop", "resolve"):
+                office.append(db, run, cmd.op)
             db.execute("INSERT INTO commands VALUES(?,?,?)", (rid, cmd.key, cmd.model_dump_json()))
-            db.execute("UPDATE runs SET phase=?,version=version+1,fault=NULL WHERE id=?", (phase, rid))
+            db.execute(
+                "UPDATE runs SET phase=?,version=version+1,fault=? WHERE id=?",
+                (phase, run["fault"] if cmd.op in ("clockout", "clockin") else None, rid),
+            )
             return True
 
     def reserve(self, rid, turn, actor, view):
@@ -196,6 +236,18 @@ class Store:
                 (rid, turn, actor, req, encode(view)),
             )
             return {"request": req, "status": "new"}
+
+    def withdraw_if_off(self, rid, request):
+        """仅在网关尚未进入、且本次确属新预留时调用。取消未派发项，不冲销在途费用。"""
+        with self.db(True) as db:
+            run = self._run(db, rid)
+            if run["phase"] == "pausing" and office.project(db, run, run["turn"])["off"]:
+                removed = db.execute(
+                    "DELETE FROM attempts WHERE run=? AND request=? AND status='pending'", (rid, request)
+                )
+                office.require(removed.rowcount == 1, "无法取消已派发请求")
+                return True
+            return False
 
     def settle(self, request, status, response, elapsed_ms):
         with self.db(True) as db:
@@ -233,6 +285,7 @@ class Store:
                 "stopping",
             ):
                 raise Conflict("不能重复提交或跳过轮次")
+            now = office.stamp()
             for e in events:
                 # 输入与原始响应以请求号关联，历史查询只读，避免复制一份不一致的输入。
                 db.execute(
@@ -244,7 +297,14 @@ class Store:
                         e["status"],
                         e.get("action", {}).get("kind"),
                         e["request"],
-                        encode({"core": __version__, **{k: v for k, v in e.items() if k != "raw"}}),
+                        encode(
+                            {
+                                "core": __version__,
+                                "time": now,
+                                "commit": run["version"] + 1,
+                                **{k: v for k, v in e.items() if k != "raw"},
+                            }
+                        ),
                     ),
                 )
             db.execute("INSERT INTO frames VALUES(?,?,?)", (rid, turn, encode(state)))
@@ -302,7 +362,8 @@ class Store:
             timeline = [
                 dict(r)
                 for r in db.execute(
-                    "SELECT turn,actor,status,kind FROM events WHERE run=? ORDER BY turn,actor", (rid,)
+                    "SELECT turn,actor,status,kind,request IS NOT NULL AS requested FROM events WHERE run=? ORDER BY turn,actor",
+                    (rid,),
                 )
             ]
             ledger = dict(
@@ -312,13 +373,25 @@ class Store:
                     (rid,),
                 ).fetchone()
             )
+            s = office.project(db, run, cursor)
+            by_actor = [
+                dict(row)
+                for row in db.execute(
+                    """SELECT actor, count(*) requests, sum(units) spent,
+                   sum(length(view)+coalesce(length(response),0)) chars FROM attempts
+                   WHERE run=? AND turn<=? GROUP BY actor ORDER BY actor""",
+                    (rid, cursor),
+                )
+            ]
+            s["usage"] = by_actor
             return dict(
                 **run,
+                office=s,
                 round=cursor,
                 task=task,
                 initial=state["initial"],
                 timeline=timeline,
-                collaboration=collaboration.project(db, run, cursor),
+                collaboration=office.prepare(collaboration.project(db, run, cursor), s, run),
                 steps=state["steps"],
                 graph_steps=0,
                 best=state["best"],

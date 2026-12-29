@@ -19,7 +19,10 @@ class DirectExecutor:
     def __init__(self, store, gateway, timeout):
         self.store, self.gateway, self.timeout = store, gateway, timeout
 
-    async def _send(self, request, view):
+    async def _send(self, rid, request, view):
+        # gather 创建协程至实际派发之间可能收到下班指令。只可撤回尚未进入网关的预留。
+        if self.store.withdraw_if_off(rid, request):
+            return {"request": None, "status": "off_duty"}
         start = perf_counter()
         response = None
         # 取消与截止判定共用事件循环时钟。独立计时器只统计耗时，避免跨系统时钟精度不同。
@@ -42,6 +45,9 @@ class DirectExecutor:
         for actor, view in views.items():
             e = {"actor": actor, "status": "idle", "request": None}
             events.append(e)
+            if actor in world.inbox.get("unavailable", {}):
+                e["status"] = world.inbox["unavailable"][actor]
+                continue
             if not view["tools"]:
                 e["status"] = "resting" if "break_round" in view else "blocked"
                 continue
@@ -57,7 +63,7 @@ class DirectExecutor:
             else:
                 e.update(status=row["status"], raw=json.loads(row["response"] or "null"))
         results = await asyncio.gather(
-            *(self._send(e["request"], v) for e, v in dispatch), return_exceptions=True
+            *(self._send(rid, e["request"], v) for e, v in dispatch), return_exceptions=True
         )
         for (event, _), result in zip(dispatch, results):
             if isinstance(result, BaseException):
@@ -106,7 +112,7 @@ class Controller:
                 await self.advance(rid)
             elif cmd.op == "start":
                 self.jobs[rid] = asyncio.create_task(self._loop(rid, cmd.interval))
-            elif cmd.op in ("pause", "stop") and rid not in self.busy:
+            elif cmd.op in ("pause", "stop", "clockout") and rid not in self.busy:
                 job = self.jobs.get(rid)
                 if job and not job.done():
                     job.cancel()

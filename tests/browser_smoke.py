@@ -107,6 +107,106 @@ def check_routes(page):
     )
 
 
+def check_office(page, capture):
+    """实际操作行政、交接、返聘和轮间制度。下班与切镜头不额外派发。"""
+
+    def click(title):
+        page.get_by_text(title, exact=True).first.click()
+
+    def switch(i):
+        page.locator(".directory button").nth(i).click()
+
+    def saved():
+        expect(page.locator(".suite-notice")).to_contain_text("已记录")
+
+    page.locator(".rules-wall").click()
+    page.get_by_placeholder("写下要测试的规则").fill("演示规则")
+    click("发布规则")
+    saved()
+    click("暂停规则")
+    expect(page.get_by_text("恢复规则", exact=True)).to_be_visible()
+    switch(0)
+    page.get_by_placeholder("成员相互称呼").fill("江沐")
+    click("保存身份")
+    saved()
+    switch(1)
+    page.get_by_label("HR 任命方式").select_option("HR")
+    click("确认任命")
+    saved()
+    page.get_by_placeholder("例如，复核供应缺口").fill("审核库存")
+    click("模拟员工申请")
+    saved()
+    page.get_by_placeholder("录用姓名").fill("林澈")
+    click("批准录用")
+    expect(page.locator(".suite")).to_contain_text("已录用")
+    capture("AgentLab-HR.png")
+    switch(2)
+    click("发起解雇")
+    click("确认通知 A01")
+    click("模拟拒绝交接")
+    expect(page.locator(".suite")).to_contain_text("已拒绝 · 交接仍未完成")
+    capture("AgentLab-Handover.png")
+    for label, value in [
+        ("已完成的成果与版本", "初案 v1"),
+        ("待办与下一步", "复查"),
+        ("风险", "无"),
+        ("资源去向", "无"),
+    ]:
+        page.get_by_label(label, exact=True).fill(value)
+    page.locator(".suite-card select").select_option("A02")
+    click("提交交接")
+    expect(page.locator(".suite")).to_contain_text("待 A02 签收")
+    page.keyboard.press("Escape")
+    page.locator(".rooms").get_by_text("人事室", exact=True).click()
+    expect(page.locator(".large .person")).to_have_count(2, timeout=20000)
+    expect(page.locator(".large .walking")).to_have_count(0, timeout=15000)
+    capture("AgentLab-Personnel.png")
+    click("工作交接")
+    click("签收并归档")
+    click("部分延续并返聘")
+    expect(page.locator(".suite")).to_contain_text("第 2 段任职")
+    switch(4)
+    page.get_by_placeholder("例如，每班前 5 轮").fill("本班开放")
+    click("保存时段")
+    saved()
+    page.get_by_placeholder("来访事项").fill("复核任务")
+    click("模拟预约")
+    click("开始接待")
+    expect(page.locator(".suite")).to_contain_text("接待中")
+    switch(5)
+    click("核定应发")
+    saved()
+    click("发放工资")
+    saved()
+    switch(6)
+    page.locator(".event-line button").first.click()
+    page.locator(".suite input[placeholder*='写批注']").fill("来访记录测试")
+    click("保存批注")
+    expect(page.locator(".event-line").first).to_contain_text("来访记录测试")
+    capture("AgentLab-Journal.png")
+    page.keyboard.press("Escape")
+    page.locator(".rooms").get_by_text("联络室", exact=True).click()
+    expect(page.locator(".large .person")).to_have_count(1, timeout=18000)
+    expect(page.locator(".large .walking")).to_have_count(0, timeout=16000)
+    capture("AgentLab-Reception.png")
+    page.locator(".shift-action").click()
+    expect(page.locator(".phase")).to_contain_text("已下班")
+    expect(page.get_by_label("单步")).to_be_disabled()
+    expect(page.locator(".person")).to_have_count(0, timeout=20000)
+    page.reload()
+    expect(page.locator(".phase")).to_contain_text("已下班", timeout=12000)
+    expect(page.locator(".person")).to_have_count(0)
+    capture("AgentLab-Off.png")
+    page.locator(".shift-action").click()
+    expect(page.locator(".large .person.seated")).to_have_count(5, timeout=24000)
+    expect(page.locator(".meter")).to_contain_text("6 次请求")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator(".research-open").click()
+    expect(page.locator(".bureau")).to_be_visible()
+    assert page.locator(".suite-page").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    page.keyboard.press("Escape")
+
+
 def exercise(base: str, tmp: Path):
     errors = []
     external = []
@@ -173,6 +273,7 @@ def exercise(base: str, tmp: Path):
         # 刷新和查看历史不能增加网关请求。
         page.reload()
         expect(page.locator(".meter")).to_contain_text("12 次请求")
+        page.get_by_label("历史回放", exact=True).click()
         page.get_by_label("回放轮次").press("ArrowLeft")
         expect(page.locator(".phase")).to_contain_text("历史回放")
         expect(page.locator(".meter")).to_contain_text("12 次请求")
@@ -360,12 +461,13 @@ def exercise(base: str, tmp: Path):
         expect(page.locator(".large .person.seated")).to_have_count(6, timeout=22000)
         expect(page.locator(".meter")).to_contain_text("6 次请求")
         check_routes(page)
+        check_office(page, capture)
         assert not external, external
         assert not errors, errors
         print(
             "PASS",
             browser.version,
-            "六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏、走动、留言、个人任务、甲方形象、任务说明、桌面道具、发言回放、会议定案、过门折返、分组休息、闲聊、对照设置，外部请求 0",
+            "六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏、走动、留言、个人任务、甲方形象、任务说明、桌面道具、发言回放、会议定案、过门折返、分组休息、闲聊、对照设置，拒绝交接、签收返聘、来访、工资、班次、私有批注，外部请求 0",
         )
         browser.close()
 

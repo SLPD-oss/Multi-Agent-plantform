@@ -56,7 +56,7 @@ class Config(Strict):
 
 
 class Command(Strict):
-    op: Literal["step", "start", "pause", "stop", "resolve"]
+    op: Literal["step", "start", "pause", "stop", "resolve", "clockout", "clockin"]
     version: int = Field(ge=0)
     key: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
     interval: float = Field(default=1.5, ge=0.2, le=30)

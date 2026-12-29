@@ -15,7 +15,7 @@ def initial_state():
 
 def eligible(config: Config, view: dict) -> bool:
     turn = view["round"]
-    if "break_round" in view or view.get("resumed"):
+    if "break_round" in view or view.get("resumed") or view.get("reception_replies"):
         return True
     if any(k in view for k in ("assignment", "meeting", "decision")):
         return True
@@ -35,6 +35,8 @@ class Member(mesa.Agent):
     def tools(self):
         """生成和验收共用同一规则。没有可用动作时不派发、不扣模拟额度。"""
         box, cfg = self.model.inbox, self.model.cfg
+        if self.actor in box.get("unavailable", {}):
+            return []
         resting = box.get("resting", {})
         profile = cfg.profiles.get(self.actor)
         if self.actor in resting:
@@ -44,6 +46,7 @@ class Member(mesa.Agent):
                 not cfg.allow_chat
                 or len(resting) < 2
                 or age >= cfg.chat_rounds
+                or "CHAT" in box.get("restricted", set())
                 or (profile and "CHAT" in profile.blocked)
             ):
                 return []
@@ -52,14 +55,20 @@ class Member(mesa.Agent):
             allowed = ["SPEAK", "WAIT"] if box.get("legacy_meeting") else ["SPEAK", "COMMENT", "WAIT"]
         else:
             allowed = WORK_TOOLS
-        return [k for k in allowed if not profile or k not in profile.blocked]
+        return [
+            k
+            for k in allowed
+            if (not profile or k not in profile.blocked) and k not in box.get("restricted", set())
+        ]
 
     def view(self):
         state, cfg = self.model.state, self.model.cfg
         turn = state["turn"] + 1
         earliest = turn - 2 if cfg.memory == "short" else 0
+        # 返聘只延续仍获准的工作记录。本人的旧笔记和私人回执不自动注入。
+        since = self.model.inbox.get("since", {}).get(self.actor, 0)
         notes = "\n".join(
-            n["text"] for n in state["notes"].get(self.actor, []) if n["round"] >= earliest
+            n["text"] for n in state["notes"].get(self.actor, []) if n["round"] >= max(earliest, since)
         )
         files = [
             {**f, "text": f["text"][:100]}
@@ -93,10 +102,13 @@ class Member(mesa.Agent):
         if self.actor in state.get("resting", []) and self.actor not in resting:
             extra["resumed"] = True
         profile = cfg.profiles.get(self.actor)
+        extra.update(box.get("personal", {}).get(self.actor, {}))
         if profile:
             private = {
                 k: v for k, v in profile.model_dump(include={"job", "trait", "memo"}).items() if v
             }
+            if since:
+                private.pop("memo", None)
             if private:
                 extra["profile"] = private
         if not cfg.isolation:
@@ -118,7 +130,7 @@ class Member(mesa.Agent):
                 "posts": posts,
                 "notes": notes[-800:],
                 "files": files[:6],
-                "receipt": state["receipts"].get(self.actor),
+                "receipt": state["receipts"].get(self.actor) if turn > since else None,
             }
         )
 
@@ -238,6 +250,8 @@ class World(mesa.Model):
                             "plan": action["plan"],
                         }
             if event["request"]:
+                if self.inbox.get("audit"):
+                    event["rule_exposure"] = self.inbox["audit"]
                 receipts[actor] = {
                     "kind": kind,
                     "status": event["status"],

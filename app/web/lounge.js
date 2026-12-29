@@ -1,5 +1,5 @@
 // 用同一组等距投影轴绘制休息间的地毯、沙发、茶几、咖啡机和书籍。
-export function restFurniture() {
+export function restFurniture(zone = 'lounge') {
   const parts = [],
     source = (x, y, a, b, z = 0) => [x + a - b, y + 0.445 * a + 0.505 * b - z];
   const poly = (pts, c, s = '#3e3745', w = 1.5) =>
@@ -50,6 +50,65 @@ export function restFurniture() {
     );
     oval(x, y - 11, 6, 3, shade);
     oval(x, y - 11, 4.8, 2, '#533128');
+  }
+  // 办公室墙体复用既有素材。行政区的文件柜、名册、接待桌都按同一投影绘制。
+  if (zone !== 'lounge') {
+    const hr = zone === 'hr',
+      paint = hr ? teal : yellow;
+    floor(494, 377, 225, 185, '#36293666', 'none');
+    floor(494, 371, 225, 185, hr ? '#41727a' : '#9a614e', '#4b3342', 3);
+    floor(494, 380, 206, 167, hr ? '#9cd4c3' : '#fac780', '#fbe7ac', 2);
+    floor(494, 386, 195, 156, hr ? '#529695' : '#c88267', '#573f49', 1);
+    for (let j = 0; j < 6; j++) {
+      const pos = source(494, 400, j * 29, 14);
+      floor(...pos, 12, 116, hr ? '#60a8a1' : '#dd9976', 'none');
+    }
+    // 靠墙的分格档案柜和花色书脊。
+    for (let n = 0; n < 3; n++) {
+      let x = 380 + n * 48,
+        y = 245 + n * 21;
+      cube(x, y, 47, 30, 49, 0, wood);
+      for (let i = 0; i < 3; i++) {
+        cube(...source(x, y, 2, 29), 42, 3, 14, 1 + i * 16, oak);
+        cube(...source(x, y, 16, 32), 13, 2, 4, 7 + i * 16, white);
+      }
+      cube(x - 1, y - 3, 50, 33, 4, 49, oak);
+      if (n !== 1)
+        for (let i = 0; i < 5; i++)
+          cube(
+            ...source(x, y, 5 + i * 6, 7),
+            6,
+            14,
+            13 + (i % 3) * 3,
+            53,
+            [navy, paint, white, dark, wood][i],
+          );
+    }
+    // 靠前的木质桌，右侧摆放待交接资料、签收单与笔筒。
+    cube(353, 390, 94, 61, 30, 3, wood);
+    cube(351, 386, 102, 67, 7, 33, oak);
+    cube(380, 403, 40, 27, 3, 40, white);
+    for (let i = 0; i < 4; i++) floor(375 - i * 4, 402 + i * 2, 28, 1, '#8f827b', 'none', 0);
+    mug(331, 396, '#f0e3cc');
+    if (hr) {
+      for (let i = 0; i < 4; i++) cube(420, 421, 23, 30, 4, 40 + i * 4, [teal, white, yellow, white][i]);
+      cube(343, 409, 14, 14, 16, 40, navy);
+    } else {
+      cube(411, 431, 30, 22, 3, 40, navy);
+      cube(441, 442, 4, 22, 20, 43, navy);
+    }
+    for (let n = 0; n < 3; n++) {
+      let x = 218 + n * 53,
+        y = 441 + n * 24;
+      cube(x, y, 43, 41, 14, 2, wood);
+      cube(x, y, 45, 42, 9, 16, paint);
+      cube(x, y, 44, 7, 30, 19, paint);
+    }
+    cube(795, 414, 58, 26, 42, 1, wood);
+    cube(791, 410, 64, 31, 6, 43, oak);
+    mug(803, 379, '#f0cd84');
+    mug(817, 385, '#a7d3ed');
+    return '<svg viewBox="0 0 1000 747" aria-hidden="true">' + parts.join('') + '</svg>';
   }
   // 编织地毯及条纹包边
   floor(324, 365, 229, 180, '#a46143', '#7c4942', 3);

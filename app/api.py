@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, Response
 
 from app import __version__
 from app.appearance import register_appearance
+from app.core import collaboration, office
 from app.core.contracts import Command, Config, Conflict, Direction, Strict
 from app.core.controller import Controller
 from app.core.export import archive
@@ -97,6 +98,23 @@ def create_api(path: Path, demo=False):
     @api.post("/api/runs/{rid}/directions")
     async def issue(rid: str, cmd: Direction):
         return store.issue(rid, cmd)
+
+    @api.post("/api/runs/{rid}/office")
+    async def change(rid: str, cmd: office.Change):
+        return store.issue(rid, cmd)
+
+    @api.get("/api/runs/{rid}/journal")
+    async def journal(rid: str, turn: int | None = Query(None, ge=0)):
+        # 仅本机研究者读取完整记录。绑定轮次避免历史查询提前看到后续事件。
+        with store.db() as db:
+            run = store._run(db, rid)
+            end = run["turn"] if turn is None else turn
+            office.require(end <= run["turn"], "此轮尚未提交")
+            return {
+                "actions": [e for e in store.records(db, rid) if e["round"] <= end],
+                "orders": collaboration.directions(db, rid, end),
+                "log": office.entries(db, rid, end),
+            }
 
     @api.post("/api/runs/{rid}/check")
     async def check(rid: str, trial: Trial):

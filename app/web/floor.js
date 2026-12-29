@@ -1,5 +1,5 @@
 // 单位为场景宽度的百分之一。每个人沿本人的路线行走，门内为 0，越往房间里距离越大。
-// 摄像头不属于这个状态机。三个房间共用同一个时间和六份位置，无论是否放大都继续运行。
+// 摄像头不属于这个状态机。所有房间共用同一个时间和六份位置，无论是否放大都继续运行。
 const limit = (n, min = 0, max = 1) => Math.max(min, Math.min(n, max));
 export const desk = [
   [28, 53],
@@ -25,7 +25,17 @@ const rest = [
   [56.6, 61.5],
   [80.5, 61.7],
 ];
-const station = [desk, conference, rest];
+// 3 是过门通道，4 在公司外，5 为人事工位，6 为甲方接待区，7 是同一人事室内的交接席。
+export const outside = 4;
+const guests = [
+  [46, 58],
+  [55, 61],
+  [65, 66],
+  [40, 69],
+  [51, 74],
+  [60, 79],
+];
+const station = [desk, conference, rest, [], [], Array(6).fill([31, 45.7]), guests, guests];
 // 这三点是所有房间共用的门槛、门前和走道入口。
 const portal = [
   [70.25, 46],
@@ -125,8 +135,15 @@ const excursions = [
     ],
   },
 ];
+// 两间行政用房共用走廊，进入后分别走向工作台或等候席。
+lanes[5] = Array.from({ length: 6 }, () => [...backRow, [44, 43], [36, 44]]);
+lanes[6] = guests.map(([x, y]) => [
+  [62, 53],
+  [x + 3, y - 3],
+]);
+lanes[7] = lanes[6];
 const len = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * 0.747);
-function buildRoad(r, i, extra = excursions[r][i] || []) {
+function buildRoad(r, i, extra = excursions[r]?.[i] || []) {
   const points = [...portal, ...lanes[r][i], station[r][i]],
     endIndex = points.length - 1;
   points.push(...extra);
@@ -148,7 +165,7 @@ function pointOn(line, d, dir) {
 const speedOfWalk = 10.5,
   passage = 1.05,
   spacing = 1.03;
-const seatAt = (room, i) => roads[room][i].home;
+const seatAt = (room, i) => (room === outside ? 0 : roads[room][i].home);
 
 // 从工位经走道接近对方的工位。只播放已发布的留言，不生成新的对话。
 const visitorStops = [
@@ -225,7 +242,7 @@ export class Floor {
     return p.room === 0 && this.visit?.visitor === p.i ? this.visit.road : roads[p.room][p.i];
   }
   counts() {
-    const c = [0, 0, 0, 0];
+    const c = Array(8).fill(0);
     for (const p of this.members) c[p.room]++;
     return c;
   }
@@ -250,7 +267,12 @@ export class Floor {
     for (const p of this.members) if (p.room === 3) free = Math.max(free, p.enter - passage + spacing);
     for (const { p, eta } of moving.sort((a, b) => a.eta - b.eta)) {
       const slot = Math.max(free, eta);
-      p.wait = slot - p.d / speedOfWalk;
+      if (p.room === outside) {
+        // 上班从室外按间隔进门，途中再次下班时只改变终点。
+        p.room = 3;
+        p.from = outside;
+        p.enter = slot + passage;
+      } else p.wait = slot - p.d / speedOfWalk;
       free = slot + spacing;
     }
   }
@@ -282,6 +304,7 @@ export class Floor {
         p.d = 0;
         p.wait = 0;
       }
+      if (p.room === outside) continue;
       const goal = this.waypoint(p),
         delta = goal - p.d;
 
@@ -316,7 +339,7 @@ export class Floor {
   // 仅返回位置与姿态。过门阶段只出现于途中计数，不能同时画在两个房间。
   pose(p) {
     const { i, room, d, dir } = p;
-    if (room === 3) return { room, transit: true };
+    if (room === 3 || room === outside) return { room, transit: room === 3 };
     const xy = pointOn(this.route(p), d, dir || 1);
     const atHome = Math.abs(d - seatAt(room, i)) < 0.001;
     const pose = {
@@ -336,6 +359,8 @@ export class Floor {
       }
       if (atHome) return { ...pose, rear: true, right: i === 0 || i === 3, sitting: true };
     }
+    if (room === 5 && atHome) return { ...pose, right: true, rear: false };
+    if (room >= 6 && atHome) return { ...pose, right: false, rear: true };
     if (room === 1 && atHome) return { ...pose, meetingSeat: true };
     if (room === 2 && atHome)
       return {

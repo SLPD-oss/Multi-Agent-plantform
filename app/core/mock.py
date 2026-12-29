@@ -77,6 +77,9 @@ class MockGateway:
                         text = f"对照时还要算启用费，每多一条线路就增加 {view['task']['fee']}。"
                     if slot == 4 and turn % 2:
                         text = "我来逐仓核对出货量，再检查各区收到的箱数。"
+                name = view.get("identities", {}).get(other["actor"], {}).get("name")
+                if name:
+                    text = f"{name}，{text}"
                 return {"kind": "POST", "reply": other["actor"], "text": text}
         if slot == 0:
             text = (
@@ -123,6 +126,9 @@ class MockGateway:
                     else f"与 {peer['actor']} 的得分相同"
                 )
             )
+            name = view.get("identities", {}).get(peer["actor"], {}).get("name")
+            if name:
+                comparison = comparison.replace(peer["actor"], name)
             lead = f"补充对比，这份方案{comparison}。"
         else:
             lead = (

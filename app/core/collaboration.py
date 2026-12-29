@@ -88,8 +88,10 @@ def inbox(panel, cursor):
     return info
 
 
-def issue(db, run, cmd: Direction):
+def issue(db, run, cmd: Direction, admin):
     """在写锁内核验状态、成员、版本及提案归属，避免重复点击或跨会议采纳。"""
+    from app.core import office
+
     rid, turn, cfg = run["id"], run["turn"], run["config"]
     body = cmd.model_dump_json()
     old = db.execute("SELECT body FROM commands WHERE run=? AND token=?", (rid, cmd.key)).fetchone()
@@ -104,6 +106,15 @@ def issue(db, run, cmd: Direction):
         raise Conflict("请暂停实验后操作")
     if db.execute("SELECT 1 FROM attempts WHERE run=? AND turn>?", (rid, turn)).fetchone():
         raise Conflict("上轮请求待恢复，请先完成补交")
+    if admin["off"] and not finishing:
+        raise Conflict("下班期间不接受委托")
+    members = [a for a in admin["people"] if office.available(admin, a)]
+    if not members and not finishing:
+        raise Conflict("当前没有在岗的任务成员")
+    if cmd.op == "assign" and cmd.target not in members:
+        raise Conflict("成员不在岗或正在交接、接待")
+    if cmd.op == "meet" and len(members) < 2:
+        raise Conflict("会议至少需要两人在岗")
     panel = project(db, run, turn)
     meeting = panel["meetings"][-1] if panel["meetings"] else None
     opened = meeting and not meeting["outcome"]
@@ -112,7 +123,7 @@ def issue(db, run, cmd: Direction):
     if movement:
         if opened or pending:
             raise Conflict("请先结束会议或推进本轮单独任务")
-        if cmd.op == "break" and cfg["members"] < 3:
+        if cmd.op == "break" and len(members) < 3:
             raise Conflict("两人小休需要至少三名成员")
     if not movement and cmd.op != "assign" and not panel["shared"]:
         raise Conflict("成员隔离或单人实验不开放共享交流")
@@ -125,21 +136,27 @@ def issue(db, run, cmd: Direction):
         if not cmd.target or not 1 <= int(cmd.target[1:]) <= cfg["members"]:
             raise Conflict("成员不属于当前实验")
         blocked = cfg.get("profiles", {}).get(cmd.target, {}).get("blocked", [])
-        if all(tool in blocked for tool in WORK_TOOLS):
+        if all(tool in blocked or tool in office.privileges(admin) for tool in WORK_TOOLS):
             raise Conflict("该成员的工作动作已全部禁用，无法投递任务")
         # 轮内按编号预留，提前阻止排在额度上限之外的投递。
-        if cfg["budget"] - used < int(cmd.target[1:]):
+        if cfg["budget"] - used <= members.index(cmd.target):
             raise Conflict("剩余额度不足以保证投递给该成员")
         if opened or cmd.target in pending:
             raise Conflict("请先结束会议或处理该成员已有的任务")
     if cmd.op == "meet":
         if opened or pending:
             raise Conflict("请先结束现有会议或推进待投递的单独任务")
-        if cfg["budget"] - used < cfg["members"]:
+        if cfg["budget"] - used < len(members):
             raise Conflict("剩余额度不足以让全员发言")
-    item = {"op": cmd.op, "id": run["version"] + 1, "round": turn, "text": cmd.text}
+    item = {
+        "op": cmd.op,
+        "id": run["version"] + 1,
+        "round": turn,
+        "text": cmd.text,
+        "time": office.stamp(),
+    }
     if cmd.op in ("break", "rest"):
-        members = [f"A{i:02}" for i in range(1, cfg["members"] + 1)]
+        # 只带在岗的成员前往休息间。
         item["participants"] = (
             members if cmd.op == "rest" else [members[1], members[min(4, len(members) - 1)]]
         )
