@@ -43,13 +43,17 @@ uv run --frozen --group browser python tests/browser_smoke.py
 
 浏览器验收会启动临时服务和空数据库，拦截外部浏览器请求。若已有 Chromium，可设置 `AGENT_LAB_CHROMIUM` 为可执行文件路径，省去浏览器下载。可选的 `AGENT_LAB_SHOTS` 指向已建好的截图目录。
 
-检查[跨平台工作流](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)时，区分源码测试与桌面安装包验收。归档合并命令在[使用指南](usage.md)末尾。
+检查[Windows 工作流](https://github.com/SLPD-oss/Multi-Agent-plantform/actions/workflows/verify.yml)时，区分源码测试与桌面安装包验收。归档合并命令在[使用指南](usage.md)末尾。
 
 ## 桌面版构建
 
-在目标系统使用 `uv sync --frozen --group desktop`，然后依次运行 `uv run --no-sync python desktop/bundle.py` 和 `uv run --no-sync python desktop/package.py`。Windows 构建机还需 Inno Setup 6。Mac 构建机使用 Apple Silicon 和系统签名工具。第二步会从新建压缩包解压、在临时目录安装并运行一轮本机验收。
+在目标系统使用 `uv sync --frozen --group desktop`，然后依次运行 `uv run --no-sync python desktop/bundle.py` 和 `uv run --no-sync python desktop/package.py`。Windows 构建机还需 Inno Setup 6。Mac 构建机使用 Apple Silicon 和系统签名工具。Windows 会从新建压缩包解压、在临时目录安装并运行一轮本机验收。Mac 制作临时签名并检查归档解压后的签名完整性，应用交由项目负责人在自己的 Mac 上使用、验收。
 
-[桌面入口](../../desktop/launcher.py) 管理启动提示和测试模式，[本机服务](../../app/desktop.py) 管理窗口、线程及退出时结算。GitHub 仅在主分支提交说明以 `release: ` 开头时构建候选安装包。发布还需三个平台测试、两份成品验收和对应版本的发布说明全部就绪。
+[桌面入口](../../desktop/launcher.py) 管理启动提示和测试模式，[本机服务](../../app/desktop.py) 管理窗口、线程及退出时结算。普通推送和拉取请求仅在 Windows 运行报告、静态检查、单测和浏览器流程。正式发行时在主分支用 `release: ` 开头的提交，确认方法如下。
+
+1. Windows 同时构建、安装和卸载成品。两项 Windows 任务成功后，发布器上传 ZIP 和 SHA256SUMS.txt。发布器使用 Ubuntu 处理文件，不执行平台应用测试。
+2. [Mac 安装包制作](../../.github/workflows/macos.yml) 独立读取本次发行提交。Apple Silicon 仅负责打包和签名，不启动软件。追加上传前核对标签和原提交，同时附 SHA256SUMS-macOS.txt。队列延迟不影响 Windows 使用。常规交付不等候或重复触发 Mac 任务。
+3. 对已验收、附件仍有效且未发布的旧构建，可在「离线实验室验收」中手动填写原运行编号。仅允许主分支发行推送，要求原运行的 Windows 检查和成品验收均成功。若旧批次有通过的 Mac 包，会一同发布并使用合并校验清单。此入口不重新构建，也不覆盖已有标签。
 
 ## 更新仓库
 

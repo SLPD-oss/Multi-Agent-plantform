@@ -1,4 +1,4 @@
-"""在对应平台生成 ZIP，并且从最终 ZIP 解压后启动成品进行验收。"""
+"""生成桌面 ZIP。Windows 自动安装验收，Mac 仅封装签名，交由用户实机测试。"""
 
 import json
 import os
@@ -103,7 +103,8 @@ def macos(temp: Path):
     subprocess.run(["ditto", "-x", "-k", str(package), str(temp)], check=True)
     restored = temp / app.name
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(restored)], check=True)
-    verify(restored / "Contents/MacOS/Agent Lab", temp)
+    # 只检查交付包的签名和解压完整性，不在 Mac 运行器启动产品或执行实验。
+    print("Packaged Apple Silicon ZIP for manual testing")
 
 
 if __name__ == "__main__":

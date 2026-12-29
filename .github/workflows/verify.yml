@@ -3,6 +3,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # 已通过 Windows 验收但尚未发布的历史构建可复用原包，无需再次占用构建机。
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 已验收的主分支发行构建编号
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,11 +21,8 @@ env:
 
 jobs:
   verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
-    runs-on: ${{ matrix.os }}
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -45,11 +49,7 @@ jobs:
   desktop:
     if: >-
       github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: ')
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-15]
+    runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
@@ -61,7 +61,6 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --frozen --no-dev --group desktop
       - name: 准备 Windows 安装器
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
@@ -73,43 +72,31 @@ jobs:
         run: uv run --no-sync python desktop/package.py
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ matrix.os }}
+          name: desktop-windows-latest
           path: release/*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
+  # 发布器只读安装包和发布说明。常规发布只依赖 Windows 验收与安装包。
   publish:
     needs: [verify, desktop]
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: ')
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && needs.verify.result == 'success' && needs.desktop.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@v5
-        with:
-          pattern: desktop-*
-          path: release
-          merge-multiple: true
-      - name: 校验两种安装包并发布对应版本
+      - name: 按构建来源发布已验收的安装包
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          test -s "reports/$version/release.md"
-          cd release
-          win="AgentLab-$version-Windows-x64.zip"
-          mac="AgentLab-$version-macOS-arm64.zip"
-          unzip -tq "$win"
-          unzip -tq "$mac"
-          sha256sum "$win" "$mac" > SHA256SUMS.txt
-          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Agent Lab v$version · 桌面安装版" --notes-file "../reports/$version/release.md" \
-            "$win" "$mac" SHA256SUMS.txt
+          SOURCE_RUN: ${{ inputs.run_id || github.run_id }}
+        run: bash scripts/publish.sh

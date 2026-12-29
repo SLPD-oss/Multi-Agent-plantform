@@ -11,7 +11,7 @@ Agent Lab · 多智能体实验室  |  Mac Apple Silicon
 
 本版面向 macOS 15 上的 Apple Silicon 芯片（含 M1），使用系统 WebKit。
 应用带本地临时签名，未进行 Apple Developer ID 签名和公证。系统可能阻止首次打开。
-请从本项目 GitHub Releases 下载并核对 SHA256SUMS.txt，遵循系统的安全提示。
+请从本项目 GitHub Releases 下载并核对 SHA256SUMS-macOS.txt（双平台合并发布时为 SHA256SUMS.txt），遵循系统的安全提示。
 Apple 官方说明 https://support.apple.com/zh-cn/102445
 
 关闭窗口会结束本机服务。实验数据库保存在 ~/.agent-lab/lab.sqlite3。

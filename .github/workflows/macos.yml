@@ -1,0 +1,65 @@
+name: Mac 安装包制作
+on:
+  workflow_run:
+    workflows: [离线实验室验收]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # 只跟随本仓库主分支的正式发行，普通提交、PR 和补发旧包不会申请 Mac 运行器。
+  package:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_commit.message, 'release: ')
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen --no-dev --group desktop
+      - run: uv run --no-sync python desktop/bundle.py
+      - run: uv run --no-sync python desktop/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-package
+          path: release/*-macOS-arm64.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  # 写权限只给上传附件的任务。核对标签指向，防止把后续提交的包混入旧发行。
+  attach:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: mac-package
+      - name: 追加原提交的 Apple Silicon 压缩包和独立校验文件
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(AgentLab-*-macOS-arm64.zip)
+          [[ ${#files[@]} == 1 && "${files[0]}" =~ ^AgentLab-([0-9]+\.[0-9]+\.[0-9]+)-macOS-arm64\.zip$ ]]
+          tag="v${BASH_REMATCH[1]}"
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" == "$SOURCE_SHA" ]]
+          unzip -tq "${files[0]}"
+          sha256sum "${files[0]}" > SHA256SUMS-macOS.txt
+          gh release upload "$tag" "${files[0]}" SHA256SUMS-macOS.txt --repo "$GITHUB_REPOSITORY"

@@ -15,6 +15,8 @@
 
 Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代码签名，Mac 仅有本地临时签名，未通过 Apple 公证。首次打开可能出现系统警告或阻止启动。请核对发行页的 [SHA256SUMS.txt](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.6.0/SHA256SUMS.txt) 和设备安全设置。详见 [Windows 说明](../../desktop/windows.txt) 和 [Mac 说明](../../desktop/macos.txt)。
 
+后续发行先上架 Windows 包，再向同一发行页追加 Apple Silicon 版。Mac 由项目负责人实机验收。Mac 附件单独上架时请核对同页的 `SHA256SUMS-macOS.txt`，双平台一起发布时使用 `SHA256SUMS.txt`。
+
 升级前退出旧版并备份用户目录下的 `.agent-lab`。打开旧库时自动补建指令表，从已成功提交的公开消息恢复历史留言。旧消息缺失的回复关系保持空白。
 
 ## 从示例开始
