@@ -1,5 +1,5 @@
 // 用同一组等距投影轴绘制休息间的地毯、沙发、茶几、咖啡机和书籍。
-export function restFurniture(zone = 'lounge') {
+export function restFurniture(zone = 'lounge', waiting = []) {
   const parts = [],
     source = (x, y, a, b, z = 0) => [x + a - b, y + 0.445 * a + 0.505 * b - z];
   const poly = (pts, c, s = '#3e3745', w = 1.5) =>
@@ -51,22 +51,79 @@ export function restFurniture(zone = 'lounge') {
     oval(x, y - 11, 6, 3, shade);
     oval(x, y - 11, 4.8, 2, '#533128');
   }
-  // 办公室墙体复用既有素材。行政区的文件柜、名册、接待桌都按同一投影绘制。
+  const svg = () => '<svg viewBox="0 0 1000 747" aria-hidden="true">' + parts.join('') + '</svg>';
+  // 人事室分两层绘制。桌子正对交接席，沿长边放签收单和文件，给两侧留出座位。
+  if (zone === 'hrDesk') {
+    const pos = (a, b) => source(432, 374, a, b);
+    for (const j of [4, 100]) {
+      cube(...pos(7, j), 58, 28, 36, 2, wood);
+      for (let n = 0; n < 3; n++) {
+        cube(...pos(64, j + 1), 2, 26, 10, 4 + 11 * n, oak);
+        cube(...pos(66, j + 10), 2, 8, 2, 9 + 11 * n, white);
+      }
+    }
+    cube(...pos(49, 32), 5, 68, 25, 13, wood);
+    cube(...pos(0, 0), 72, 132, 7, 38, oak);
+    cube(...pos(8, 38), 56, 57, 1, 45, dark);
+    cube(...pos(19, 47), 35, 30, 2, 46, white);
+    for (let i = 0; i < 4; i++)
+      floor(...source(432, 374, 25 + i * 5, 51, 48.2), 1, 18, '#968a84', 'none', 0);
+    cube(...pos(16, 82), 32, 3, 2, 46, navy);
+    for (let i = 0; i < 3; i++) cube(...pos(24, 101), 34, 24, 4, 45 + i * 4, [teal, white, navy][i]);
+    mug(...source(432, 374, 20, 21, 45), '#fbe1ad');
+    return svg();
+  }
+  // 等候长椅的坐垫在人物下方，靠背在人物前方。坐标取自移动终点，换座时不会错位。
+  if (zone === 'hrBack' || zone === 'hr') {
+    const back = zone === 'hrBack';
+    for (const [x, y] of waiting.slice().reverse()) {
+      const pos = (a, b) => source(x * 10, y * 7.47, a - 31, b - 35);
+      if (back) {
+        cube(...pos(52, 0), 10, 70, 39, 23, dark);
+        cube(...pos(51, 0), 12, 70, 4, 60, teal);
+      } else {
+        floor(...pos(3, 0), 64, 70, '#35203744', 'none');
+        for (const a of [6, 49]) cube(...pos(a, 5), 7, 7, 10, 0, wood);
+        cube(...pos(2, 0), 60, 70, 13, 8, wood);
+        cube(...pos(1, 1), 52, 68, 10, 21, teal);
+        cube(...pos(5, 0), 48, 6, 17, 24, dark);
+        if (x === waiting[0][0]) cube(...pos(5, 64), 48, 6, 17, 24, dark);
+      }
+    }
+    if (back) return svg();
+  }
+  if (zone === 'hr') {
+    // 地毯包住桌椅轮廓，门前保持净空。右下角的等候席与交接席之间留过道。
+    floor(374, 324, 242, 186, '#36293655', 'none');
+    floor(374, 320, 242, 186, '#407575', '#423744', 2);
+    floor(374, 327, 227, 171, '#99cbb3', '#eed493', 2);
+    floor(374, 331, 219, 163, '#5a9c91', '#335d5a', 1);
+    floor(432, 377, 76, 135, '#382a3b55', 'none');
+    // 等候席尽头的矮几和一摞阅读材料。
+    floor(439, 620, 48, 44, '#382a3b44', 'none');
+    cube(439, 617, 38, 38, 26, 1, wood);
+    cube(439, 613, 46, 46, 6, 27, oak);
+    cube(438, 624, 25, 19, 4, 33, dark);
+    cube(438, 623, 24, 18, 3, 37, white);
+    cube(439, 622, 24, 18, 2, 40, yellow);
+  }
+  if (zone === 'client') {
+    floor(494, 377, 225, 185, '#36293666', 'none');
+    floor(494, 371, 225, 185, '#9a614e', '#4b3342', 3);
+    floor(494, 380, 206, 167, '#fac780', '#fbe7ac', 2);
+    floor(494, 386, 195, 156, '#c88267', '#573f49', 1);
+    for (let j = 0; j < 6; j++) {
+      const pos = source(494, 400, j * 29, 14);
+      floor(...pos, 12, 116, '#dd9976', 'none');
+    }
+  }
   if (zone !== 'lounge') {
     const hr = zone === 'hr',
       paint = hr ? teal : yellow;
-    floor(494, 377, 225, 185, '#36293666', 'none');
-    floor(494, 371, 225, 185, hr ? '#41727a' : '#9a614e', '#4b3342', 3);
-    floor(494, 380, 206, 167, hr ? '#9cd4c3' : '#fac780', '#fbe7ac', 2);
-    floor(494, 386, 195, 156, hr ? '#529695' : '#c88267', '#573f49', 1);
-    for (let j = 0; j < 6; j++) {
-      const pos = source(494, 400, j * 29, 14);
-      floor(...pos, 12, 116, hr ? '#60a8a1' : '#dd9976', 'none');
-    }
-    // 靠墙的分格档案柜和花色书脊。
+    // 靠墙的分格档案柜和花色书脊。人事室沿窗根往内移，不能悬在窗户上。
     for (let n = 0; n < 3; n++) {
-      let x = 380 + n * 48,
-        y = 245 + n * 21;
+      const x = (hr ? 410 : 380) + n * 48,
+        y = (hr ? 273 : 245) + n * 21;
       cube(x, y, 47, 30, 49, 0, wood);
       for (let i = 0; i < 3; i++) {
         cube(...source(x, y, 2, 29), 42, 3, 14, 1 + i * 16, oak);
@@ -84,31 +141,28 @@ export function restFurniture(zone = 'lounge') {
             [navy, paint, white, dark, wood][i],
           );
     }
-    // 靠前的木质桌，右侧摆放待交接资料、签收单与笔筒。
-    cube(353, 390, 94, 61, 30, 3, wood);
-    cube(351, 386, 102, 67, 7, 33, oak);
-    cube(380, 403, 40, 27, 3, 40, white);
-    for (let i = 0; i < 4; i++) floor(375 - i * 4, 402 + i * 2, 28, 1, '#8f827b', 'none', 0);
-    mug(331, 396, '#f0e3cc');
-    if (hr) {
-      for (let i = 0; i < 4; i++) cube(420, 421, 23, 30, 4, 40 + i * 4, [teal, white, yellow, white][i]);
-      cube(343, 409, 14, 14, 16, 40, navy);
-    } else {
+    if (!hr) {
+      // 联络室沿用原有的接待桌和三把等候椅。
+      cube(353, 390, 94, 61, 30, 3, wood);
+      cube(351, 386, 102, 67, 7, 33, oak);
+      cube(380, 403, 40, 27, 3, 40, white);
+      for (let i = 0; i < 4; i++) floor(375 - i * 4, 402 + i * 2, 28, 1, '#8f827b', 'none', 0);
+      mug(331, 396, '#f0e3cc');
       cube(411, 431, 30, 22, 3, 40, navy);
       cube(441, 442, 4, 22, 20, 43, navy);
-    }
-    for (let n = 0; n < 3; n++) {
-      let x = 218 + n * 53,
-        y = 441 + n * 24;
-      cube(x, y, 43, 41, 14, 2, wood);
-      cube(x, y, 45, 42, 9, 16, paint);
-      cube(x, y, 44, 7, 30, 19, paint);
+      for (let n = 0; n < 3; n++) {
+        let x = 218 + n * 53,
+          y = 441 + n * 24;
+        cube(x, y, 43, 41, 14, 2, wood);
+        cube(x, y, 45, 42, 9, 16, paint);
+        cube(x, y, 44, 7, 30, 19, paint);
+      }
     }
     cube(795, 414, 58, 26, 42, 1, wood);
     cube(791, 410, 64, 31, 6, 43, oak);
     mug(803, 379, '#f0cd84');
     mug(817, 385, '#a7d3ed');
-    return '<svg viewBox="0 0 1000 747" aria-hidden="true">' + parts.join('') + '</svg>';
+    return svg();
   }
   // 编织地毯及条纹包边
   floor(324, 365, 229, 180, '#a46143', '#7c4942', 3);
@@ -189,5 +243,5 @@ export function restFurniture(zone = 'lounge') {
   mug(762, 367, '#f3ebe1');
   mug(797, 369, '#84d9cf');
   mug(814, 377, '#ffdc95');
-  return '<svg viewBox="0 0 1000 747" aria-hidden="true">' + parts.join('') + '</svg>';
+  return svg();
 }

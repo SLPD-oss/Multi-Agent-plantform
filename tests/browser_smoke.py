@@ -67,7 +67,7 @@ def check_routes(page):
     """在实际前端模块中逐帧覆盖改道和去返程，避免只检查终点。"""
     page.evaluate(
         """async () => {
-        const {Floor}=await import('/assets/floor.js');
+        const {Floor,hrSeat,hrChairs}=await import('/assets/floor.js');
         const all=room=>Array(6).fill(room);
         const floor=new Floor(all(0));
         const check=(value,msg)=>{if(!value)throw Error(msg)};
@@ -103,6 +103,35 @@ def check_routes(page):
         floor.dispatch(all(0));
         advance(25);
         check(floor.ready!==null&&floor.counts()[0]===6,'过门改道失败');
+        // 人事室按到达顺序入座。逐帧将人物脚点换回桌面坐标，防止路线穿过桌子。
+        const hr=new Floor([5,0,0,0,0,0]);
+        const seated=hr.pose(hr.members[0]);
+        check(seated.sitting && !seated.rear && distXY(seated,hrSeat)<.01,'人事工位未对齐');
+        function distXY(p,[x,y]){return Math.hypot(p.x-x,p.y-y)}
+        const moveTo=targets=>{
+          hr.dispatch(targets);
+          for(let frame=0; frame<1800 && hr.ready===null; frame++){
+            hr.advance(1/60);
+            for(const m of hr.members){
+              const p=hr.pose(m);
+              if(p.room!==5 && p.room!==7)continue;
+              const x=p.x*10-432,y=p.y*7.47-374;
+              const u=(y+.505*x)/.95,v=u-x;
+              check(u<0||u>72||v<0||v>132,'人事室路线穿过办公桌');
+            }
+          }
+          check(hr.ready!==null,'未到达人事室目标位置');
+          hr.advance(1/60); // 到位后的下一帧由最后一步切换为坐姿
+        };
+        moveTo([5,0,0,0,0,7]);
+        const first=hr.pose(hr.members[5]);
+        check(first.sitting && first.rear && distXY(first,hrChairs[0])<.01,'单人未到交接席');
+        moveTo([4,0,0,0,0,4]);
+        moveTo(all(7));
+        const visitors=hr.members.map(m=>hr.pose(m));
+        check(new Set(visitors.map(p=>p.hrSlot)).size===6,'多人位置重叠');
+        check(visitors.filter(p=>p.bench).length===3 && visitors.filter(p=>p.sitting).length===4,'等候席错误');
+        moveTo(all(4));
     }"""
     )
 
@@ -160,6 +189,10 @@ def check_office(page, capture):
     page.locator(".rooms").get_by_text("人事室", exact=True).click()
     expect(page.locator(".large .person")).to_have_count(2, timeout=20000)
     expect(page.locator(".large .walking")).to_have_count(0, timeout=15000)
+    expect(page.locator(".large .person.seated")).to_have_count(2)
+    expect(page.locator(".large .guest-chair")).to_have_count(0)
+    expect(page.locator(".large .hr-desk svg")).to_have_count(1)
+    expect(page.locator(".large .hr-back svg")).to_have_count(1)
     capture("AgentLab-Personnel.png")
     click("工作交接")
     click("签收并归档")

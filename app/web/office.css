@@ -120,6 +120,20 @@
   width: 100%;
   height: 100%;
 }
+/* 人事桌位于坐席之间。鼠标经过人物时不让腿盖到桌面上。 */
+.lab .hr-desk {
+  z-index: 560;
+}
+.lab [data-camera='hr'] .person.seated.hr-staff {
+  z-index: 522 !important;
+}
+.lab .stage .person.hr-waiting:hover,
+.lab .stage .person.hr-waiting:focus-visible {
+  z-index: 840 !important;
+}
+.lab .hr-back {
+  z-index: 850;
+}
 .lab .external-hr {
   --tint: var(--mint);
 }

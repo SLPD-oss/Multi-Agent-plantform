@@ -35,7 +35,17 @@ const guests = [
   [51, 74],
   [60, 79],
 ];
-const station = [desk, conference, rest, [], [], Array(6).fill([31, 45.7]), guests, guests];
+// 人事室的椅子和人物使用同一组落脚点。第一位来访者在桌前，其余依次等候。
+// 等候区有三把椅子，满座时最后两位站在窗侧，不占门口和交接席。
+export const hrSeat = [33.8, 52.8];
+export const hrChairs = [
+  [48, 61.3],
+  [55, 81.6],
+  [62, 76.9],
+  [69, 72.2],
+];
+const handover = [...hrChairs, [39, 71], [29, 65.1]];
+const station = [desk, conference, rest, [], [], Array(6).fill(hrSeat), guests, handover];
 // 这三点是所有房间共用的门槛、门前和走道入口。
 const portal = [
   [70.25, 46],
@@ -136,12 +146,49 @@ const excursions = [
   },
 ];
 // 两间行政用房共用走廊，进入后分别走向工作台或等候席。
-lanes[5] = Array.from({ length: 6 }, () => [...backRow, [44, 43], [36, 44]]);
+// 从饮水机前绕到办公桌后侧，避开档案柜与桌面。
+lanes[5] = Array.from({ length: 6 }, () => [
+  [58, 51],
+  [50, 49.7],
+  [40.7, 44.5],
+  [34, 49],
+]);
 lanes[6] = guests.map(([x, y]) => [
   [62, 53],
   [x + 3, y - 3],
 ]);
-lanes[7] = lanes[6];
+// 先沿桌子右侧的通道走，再从椅子侧面入座。原路退出时不穿越其他座位。
+lanes[7] = [
+  [
+    [59, 54],
+    [53, 57.8],
+  ],
+  [
+    [61, 57],
+    [56, 67],
+    [51, 76],
+  ],
+  [
+    [62, 58],
+    [58, 70],
+  ],
+  [
+    [63, 58],
+    [65, 68],
+  ],
+  [
+    [61, 57],
+    [54, 66],
+    [45, 71.5],
+  ],
+  [
+    [61, 57],
+    [54, 66],
+    [47, 75],
+    [37, 76],
+    [29, 71],
+  ],
+];
 const len = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * 0.747);
 function buildRoad(r, i, extra = excursions[r]?.[i] || []) {
   const points = [...portal, ...lanes[r][i], station[r][i]],
@@ -165,7 +212,9 @@ function pointOn(line, d, dir) {
 const speedOfWalk = 10.5,
   passage = 1.05,
   spacing = 1.03;
-const seatAt = (room, i) => (room === outside ? 0 : roads[room][i].home);
+// 交接按到达顺序分配位置，离开前保留原路线，切换镜头时不重新排座。
+const routeIndex = (p) => (p.room === 7 ? p.slot : p.i);
+const seatAt = (p) => (p.room === outside ? 0 : roads[p.room][routeIndex(p)].home);
 
 // 从工位经走道接近对方的工位。只播放已发布的留言，不生成新的对话。
 const visitorStops = [
@@ -220,16 +269,19 @@ export class Floor {
     this.ready = 0;
     this.visit = null;
     this.nextVisit = 0;
+    let nextSeat = 0;
     this.members = targets.map((room, i) => ({
       i,
       room,
-      d: seatAt(room, i),
+      slot: room === 7 ? nextSeat++ : null,
+      d: 0,
       target: room,
       dir: 0,
       stride: 0,
       wait: 0,
       enter: 0,
     }));
+    for (const p of this.members) p.d = seatAt(p);
   }
   // 来访者到达后，原工位成员才转身。消息来源由外部传入，动画只负责投影。
   converse(visitor, host, lines) {
@@ -239,7 +291,7 @@ export class Floor {
     this.visit = { visitor, host, lines, road, arrived, leave: arrived + 4.6 };
   }
   route(p) {
-    return p.room === 0 && this.visit?.visitor === p.i ? this.visit.road : roads[p.room][p.i];
+    return p.room === 0 && this.visit?.visitor === p.i ? this.visit.road : roads[p.room][routeIndex(p)];
   }
   counts() {
     const c = Array(8).fill(0);
@@ -300,6 +352,10 @@ export class Floor {
     for (const p of this.members) {
       if (p.room === 3) {
         if (this.now + 1e-7 < p.enter) continue;
+        if (p.target === 7) {
+          const taken = new Set(this.members.filter((q) => q.room === 7).map((q) => q.slot));
+          p.slot = handover.findIndex((_, i) => !taken.has(i));
+        }
         p.room = p.target;
         p.d = 0;
         p.wait = 0;
@@ -324,13 +380,13 @@ export class Floor {
     }
     if (
       this.ready === null &&
-      this.members.every((p) => p.room === p.target && Math.abs(p.d - seatAt(p.room, p.i)) < 1e-4)
+      this.members.every((p) => p.room === p.target && Math.abs(p.d - seatAt(p)) < 1e-4)
     ) {
       this.ready = this.now;
     }
     if (this.visit && this.now >= this.visit.leave) {
       const p = this.members[this.visit.visitor];
-      if (p.room !== 0 || p.d <= seatAt(0, p.i) + 0.001) {
+      if (p.room !== 0 || p.d <= seatAt(p) + 0.001) {
         this.visit = null;
         this.nextVisit = this.now + 3;
       }
@@ -341,7 +397,7 @@ export class Floor {
     const { i, room, d, dir } = p;
     if (room === 3 || room === outside) return { room, transit: room === 3 };
     const xy = pointOn(this.route(p), d, dir || 1);
-    const atHome = Math.abs(d - seatAt(room, i)) < 0.001;
+    const atHome = Math.abs(d - seatAt(p)) < 0.001;
     const pose = {
       ...xy,
       room,
@@ -359,7 +415,16 @@ export class Floor {
       }
       if (atHome) return { ...pose, rear: true, right: i === 0 || i === 3, sitting: true };
     }
-    if (room === 5 && atHome) return { ...pose, right: true, rear: false };
+    if (room === 5 && atHome) return { ...pose, right: true, rear: false, sitting: true };
+    if (room === 7 && atHome)
+      return {
+        ...pose,
+        right: p.slot >= hrChairs.length,
+        rear: true,
+        sitting: p.slot < hrChairs.length,
+        bench: p.slot > 0 && p.slot < hrChairs.length,
+        hrSlot: p.slot,
+      };
     if (room >= 6 && atHome) return { ...pose, right: false, rear: true };
     if (room === 1 && atHome) return { ...pose, meetingSeat: true };
     if (room === 2 && atHome)

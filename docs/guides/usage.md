@@ -10,10 +10,10 @@
 
 | 设备 | 下载文件 | 安装方式 |
 | --- | --- | --- |
-| Windows 11 x64 | [Windows-x64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.7.0/AgentLab-0.7.0-Windows-x64.zip) | 全部解压，双击 `AgentLab-Setup-x64.exe`，安装后从开始菜单打开 |
-| Mac M1 等 Apple Silicon | [macOS-arm64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.7.0/AgentLab-0.7.0-macOS-arm64.zip) | 在 Finder 中解压，将 `Agent Lab.app` 拖进「应用程序」 |
+| Windows 11 x64 | [Windows-x64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.7.1/AgentLab-0.7.1-Windows-x64.zip) | 全部解压，双击 `AgentLab-Setup-x64.exe`，安装后从开始菜单打开 |
+| Mac M1 等 Apple Silicon | [macOS-arm64.zip](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.7.1/AgentLab-0.7.1-macOS-arm64.zip) | 在 Finder 中解压，将 `Agent Lab.app` 拖进「应用程序」 |
 
-Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代码签名，Mac 仅有本地临时签名，未通过 Apple 公证。首次打开可能出现系统警告或阻止启动。请核对发行页的 [SHA256SUMS.txt](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.7.0/SHA256SUMS.txt) 和设备安全设置。详见 [Windows 说明](../../desktop/windows.txt) 和 [Mac 说明](../../desktop/macos.txt)。
+Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代码签名，Mac 仅有本地临时签名，未通过 Apple 公证。首次打开可能出现系统警告或阻止启动。请核对发行页的 [SHA256SUMS.txt](https://github.com/SLPD-oss/Multi-Agent-plantform/releases/download/v0.7.1/SHA256SUMS.txt) 和设备安全设置。详见 [Windows 说明](../../desktop/windows.txt) 和 [Mac 说明](../../desktop/macos.txt)。
 
 后续发行先上架 Windows 包，再向同一发行页追加 Apple Silicon 版。Mac 由项目负责人实机验收。Mac 附件单独上架时请核对同页的 `SHA256SUMS-macOS.txt`，双平台一起发布时使用 `SHA256SUMS.txt`。
 
@@ -49,7 +49,9 @@ Windows 使用系统 WebView2，Mac 使用系统 WebKit。本版没有商业代�
 3. 归档后可以部分延续并返聘。编号、姓名、任职经历与仍在可见范围的工作资料保留，旧私人笔记、初始私人备忘和旧回执不再投递。保留原对照组的能力限制。旧原件仍在研究者的记录内。
 4. 选择决策溯源，核对接收人的交接材料和返聘人的实际输入。演练动作由研究者触发，不能作为模型自发行为证据。
 
-![人事办公室](../screenshots/hr-070.png)
+切换到人事室可查看交接。HR 和第一位到场成员隔桌相对。其他成员使用侧边三席长椅，满座后在窗侧等候。座次只用于显示，不决定审批次序。
+
+![人事办公室](../screenshots/hr-071.png)
 
 ## 监控与休息
 

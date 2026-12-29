@@ -1,5 +1,5 @@
 import { OfficePanel } from '/assets/office-panel.js';
-import { Floor, conference as seatsMeeting, desk } from '/assets/floor.js';
+import { Floor, conference as seatsMeeting, desk, hrChairs, hrSeat } from '/assets/floor.js';
 import { restFurniture } from '/assets/lounge.js';
 import { MeetingActor } from '/assets/meeting-actor.js';
 import { ClientPortrait, hairStyles, palettes, meetingPose } from '/assets/conference.js';
@@ -122,7 +122,11 @@ export default {
       panelActor: '',
       extra: null,
       showControls: false,
-      adminArt: { hr: restFurniture('hr'), client: restFurniture('client') },
+      hrSeat,
+      handoverSeat: hrChairs[0],
+      hrBack: restFurniture('hrBack', hrChairs.slice(1)),
+      hrDesk: restFurniture('hrDesk'),
+      adminArt: { hr: restFurniture('hr', hrChairs.slice(1)), client: restFurniture('client') },
       cameras: ['office', 'meeting', 'lounge', 'transit', 'outside', 'hr', 'client'],
       roomNames: ['办公室', '会议室', '休息间', '途中', '公司外', '人事室', '联络室', '人事室'],
       counts: [0, 0, 0, 0],
@@ -878,11 +882,18 @@ export default {
               <div v-if="c===2" class="furniture" v-html="roomArt"></div>
               <template v-else-if="c>=5">
                 <div class="furniture" v-html="adminArt[key]"></div>
+                <!-- 人事桌面挡住后排人物的下半身。交接椅有人时仅显示人物自带的椅背。 -->
+                <template v-if="c===5">
+                  <img class="obj chair hr-chair" :style="{...point(...hrSeat,5.3),zIndex:510}" src="/assets/office/meeting-chair-front-right.webp" alt="">
+                  <div class="furniture hr-desk" v-html="hrDesk"></div>
+                  <div class="furniture hr-back" v-html="hrBack"></div>
+                  <img v-if="!figures.some(r=>r.hrSlot===0)" class="obj chair guest-chair" :style="point(...handoverSeat,4.7)" src="/assets/office/meeting-chair-rear-left.webp" alt="">
+                </template>
                 <img class="obj" :style="point(19,54,7)" src="/assets/office/monstera-plant.png" alt="">
-                <img class="obj" :style="point(76,69,6)" src="/assets/office/snake-plant.png" alt="">
+                <img class="obj" :style="c===5?point(85,65,6):point(76,69,6)" src="/assets/office/snake-plant.png" alt="">
                 <button v-if="key===room" class="wall" @click="showOffice(c===5?'hand':'reception')"><span>{{c===5?'交接看板':'接待预约'}}</span></button>
                 <button v-if="c===6&&staff.hours&&!off" class="client-avatar" title="甲方联络" @click="showOffice('reception')"><client-portrait :look="appearance" :talking="!!staff.visiting.length"/></button>
-                <button v-if="c===5&&extra" class="obj person external-hr" title="行政 HR" :style="{...point(extra.x,extra.y,6),opacity:extra.visible}" @click="showOffice('hr')"><img class="body-art" :src="extra.src" :style="{scale:extra.flip?'-1 1':'1 1'}"><span class="nametag">HR</span></button>
+                <button v-if="c===5&&extra" class="obj person external-hr hr-staff" :class="{seated:extra.sitting,walking:extra.walking}" title="行政 HR" :style="{...point(extra.x,extra.y,6),opacity:extra.visible}" @click="showOffice('hr')"><img class="body-art" :src="extra.src" :style="{scale:extra.flip?'-1 1':'1 1'}"><span class="nametag">HR</span></button>
               </template>
               <template v-else>
               <img class="obj" v-for="[name,x,y,w] in decor" :src="'/assets/office/'+name+'.png'" :style="point(x,y,w)" alt="">
@@ -909,10 +920,10 @@ export default {
             <template v-for="(r,i) in figures" :key="r.actor">
               <img v-if="c===0 && (r.room!==0||!r.sitting)" class="obj chair" :style="{...point(rows[i].x,rows[i].y,4.7),scale:rows[i].face==='right'?'-1 1':'1 1'}" src="/assets/office/meeting-chair-rear-left.webp" alt="">
               <img v-if="c===1&&(!(i%2)||!r.meetingSeat)" class="obj chair" :style="{...point(seatsMeeting[i][0]-.65,seatsMeeting[i][1]-.4,5.5),zIndex:i%2?590:350}" :src="'/assets/office/meeting-chair-'+(i%2?'rear-left':'front-right')+'.webp'" alt="">
-              <button v-if="r.room===c" class="obj person" :data-side="r.meetingSeat?(r.near?'near':'far'):null" :data-activity="r.activity" :class="{chosen:r.actor===selected,working:motion&&r.sitting,seated:r.sitting,walking:r.walking,speaking:r.talk}" :style="{...point(r.x,r.y,r.meetingSeat?7:6),opacity:r.visible,zIndex:r.depth||Math.round(r.y*10)+1,'--tint':r.tag[2],'--delay':(-i*0.4)+'s'}" :aria-label="'查看 '+r.actor" @click="inspect(r.actor)">
+              <button v-if="r.room===c" class="obj person" :data-side="r.meetingSeat?(r.near?'near':'far'):null" :data-activity="r.activity" :class="{'hr-staff':c===5&&!r.rear,'hr-waiting':r.bench,chosen:r.actor===selected,working:motion&&r.sitting,seated:r.sitting,walking:r.walking,speaking:r.talk}" :style="{...point(r.x,r.y,r.meetingSeat?7:6),opacity:r.visible,zIndex:r.depth||Math.round(r.y*10)+1,'--tint':r.tag[2],'--delay':(-i*0.4)+'s'}" :aria-label="'查看 '+r.actor" @click="inspect(r.actor)">
                 <meeting-actor v-if="r.meetingSeat" :figure="r" :index="i" :clock="motionClock"></meeting-actor>
                 <img v-else class="body-art" :style="{scale:r.flip?'-1 1':'1 1'}" :src="r.src" alt="" draggable="false">
-                <img v-if="r.meetingSeat?r.near:r.rear&&r.sitting" class="seat-back" :style="{scale:!r.meetingSeat&&r.right?'-1 1':'1 1'}" src="/assets/office/meeting-chair-rear-left.webp" alt="">
+                <img v-if="r.meetingSeat?r.near:r.rear&&r.sitting&&!r.bench" class="seat-back" :style="{scale:!r.meetingSeat&&r.right?'-1 1':'1 1'}" src="/assets/office/meeting-chair-rear-left.webp" alt="">
                 <svg v-if="r.meetingSeat&&r.talk" class="voice" :class="{reverse:r.near}" viewBox="0 0 18 22" aria-hidden="true">
                   <path stroke="#17302b" stroke-width="5" d="M3 7L7 2 M6 12L16 10 M5 17L12 20"/>
                   <path stroke="#a8ffdc" stroke-width="3" d="M3 7L7 2 M6 12L16 10 M5 17L12 20"/>
