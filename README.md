@@ -15,13 +15,13 @@
 | 我想做什么 | 入口 |
 | --- | --- |
 | 安装应用、跑通六人示例、导出数据 | [使用指南](docs/guides/usage.md) |
-| 了解当前进度、遗留问题与后续功能 | [项目承接文档](reports/0.6.0-r3/handover.md) · [PDF 版](reports/0.6.0-r3/handover.pdf) |
+| 了解当前进度、遗留问题与后续功能 | [项目承接文档](reports/0.6.0-r4/handover.md) · [PDF 版](reports/0.6.0-r4/handover.pdf) |
 | 查阅研究设计、白皮书和技术架构 | [文档目录](docs/README.md) |
 | 运行源码、定位模块、测试和打包 | [开发指南](docs/guides/development.md) |
 | 追溯某次更新、问题或修复 | [历次报告](reports/README.md) |
 
 **三房间监控与成员对照设置 0.6.0**　[更新报告](reports/0.6.0/update.md) · [问题修复](reports/0.6.0/fixes.md) · [代码解释](reports/0.6.0/code.md)
 
-**Windows 验收与原包补发 0.6.0-r3**　[更新报告](reports/0.6.0-r3/update.md) · [问题修复](reports/0.6.0-r3/fixes.md) · [代码解释](reports/0.6.0-r3/code.md)
+**Windows 验收与原包补发 0.6.0-r4**　[更新报告](reports/0.6.0-r4/update.md) · [问题修复](reports/0.6.0-r4/fixes.md) · [代码解释](reports/0.6.0-r4/code.md)
 
 [MIT 许可](LICENSE) · [第三方项目与素材](docs/third-party.md) · [工程约定](AGENTS.md)

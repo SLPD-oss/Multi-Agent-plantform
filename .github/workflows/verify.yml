@@ -127,17 +127,41 @@ jobs:
           if [[ "$HAS_MAC" == true ]]; then packages+=("AgentLab-$VERSION-macOS-arm64.zip"); fi
           for file in "${packages[@]}"; do unzip -tq "$file"; done
           sha256sum "${packages[@]}" > SHA256SUMS.txt
-      - name: 将附件发布到原构建版本
+      # 新发行创建新标签。旧包只补到负责人已准备的同源空草稿，不改写现有发行。
+      - name: 创建本次 Windows 发行
+        if: github.event_name == 'push'
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.source.outputs.version }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
+            --title "Agent Lab v$VERSION · 桌面安装版" --notes-file "$RUNNER_TEMP/notes.md" \
+            "AgentLab-$VERSION-Windows-x64.zip" SHA256SUMS.txt
+      - name: 核对补发标签与空草稿
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" == "$SOURCE_SHA" ]]
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,assets |
+            jq -e '.isDraft and (.assets | length == 0)'
+      - name: 补发只上传附件，核对清单后由维护者公开
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
           HAS_MAC: ${{ steps.source.outputs.mac }}
         run: |
           set -euo pipefail
           packages=("AgentLab-$VERSION-Windows-x64.zip")
           if [[ "$HAS_MAC" == true ]]; then packages+=("AgentLab-$VERSION-macOS-arm64.zip"); fi
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
-            --title "Agent Lab v$VERSION · 桌面安装版" --notes-file "$RUNNER_TEMP/notes.md" \
-            "${packages[@]}" SHA256SUMS.txt
+          gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" "${packages[@]}" SHA256SUMS.txt
+          # 输出的只有包名与摘要，可在检查摘要中直接和 GitHub 资产比对。
+          while read -r digest file; do echo "::notice::$file $digest"; done < SHA256SUMS.txt
