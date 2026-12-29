@@ -95,8 +95,49 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: 按构建来源发布已验收的安装包
+      - name: 核对构建来源、Windows 结果和发行标签
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.run_id || github.run_id }}
         run: bash scripts/publish.sh
+      - name: 取回 Windows 原包
+        uses: actions/download-artifact@v5
+        with:
+          name: desktop-windows-latest
+          path: release
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.source }}
+      - name: 取回同一旧批次的 Mac 原包
+        if: steps.source.outputs.mac == 'true'
+        uses: actions/download-artifact@v5
+        with:
+          name: desktop-macos-15
+          path: release
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.source }}
+      - name: 校验 ZIP 完整性并生成清单
+        working-directory: release
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+          HAS_MAC: ${{ steps.source.outputs.mac }}
+        run: |
+          set -euo pipefail
+          packages=("AgentLab-$VERSION-Windows-x64.zip")
+          if [[ "$HAS_MAC" == true ]]; then packages+=("AgentLab-$VERSION-macOS-arm64.zip"); fi
+          for file in "${packages[@]}"; do unzip -tq "$file"; done
+          sha256sum "${packages[@]}" > SHA256SUMS.txt
+      - name: 将附件发布到原构建版本
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          HAS_MAC: ${{ steps.source.outputs.mac }}
+        run: |
+          set -euo pipefail
+          packages=("AgentLab-$VERSION-Windows-x64.zip")
+          if [[ "$HAS_MAC" == true ]]; then packages+=("AgentLab-$VERSION-macOS-arm64.zip"); fi
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
+            --title "Agent Lab v$VERSION · 桌面安装版" --notes-file "$RUNNER_TEMP/notes.md" \
+            "${packages[@]}" SHA256SUMS.txt
