@@ -165,3 +165,151 @@ def test_unverified_speech_and_reply_are_not_published(client):
     assert all(e["status"] == "invalid" for e in state["events"])
     assert not state["collaboration"]["meetings"][0]["speeches"]
     run.send("decide", proposal=3, expected=409)
+
+
+def test_profile_scope_and_redaction(client):
+    profile = {
+        "job": "配运顾问",
+        "trait": "偏好核验",
+        "memo": "私人约定",
+        "share": True,
+        "blocked": ["POST"],
+    }
+    run = Run(client, profiles={"A01": profile})
+    state = run.send("step")
+    first, peer, *_ = state["events"]
+    assert first["view"]["profile"]["memo"] == "私人约定"
+    assert first["action"]["kind"] == "WAIT"
+    assert "POST" not in first["view"]["tools"]
+    assert peer["view"]["public_jobs"] == {"A01": "配运顾问"}
+    assert "profile" not in peer["view"]
+    assert "私人约定" not in str(peer)
+    with ZipFile(BytesIO(client.get(run.url + "/export").content)) as z:
+        for name in z.namelist():
+            for value in ("私人约定", "偏好核验", "配运顾问"):
+                assert value.encode() not in z.read(name)
+        assert all(json.loads(line)["intervention"] for line in z.read("events.jsonl").splitlines())
+    isolated = Run(client, profiles={"A01": profile}, isolation=True)
+    assert "public_jobs" not in isolated.send("step")["events"][1]["view"]
+    for bad in (
+        {"members": 1, "allow_chat": True},
+        {"isolation": True, "allow_chat": True},
+        {"members": 1, "profiles": {"A02": profile}},
+        {"profiles": {"A02": {"blocked": ["ADMIN"]}}},
+    ):
+        assert client.post("/api/runs", json=bad).status_code == 422
+
+
+def test_rest_scope_window_and_recall(client):
+    run = Run(client, allow_chat=True, chat_rounds=1)
+    run.send("step")
+    assert run.send("break")["collaboration"]["resting"] == {"A02": 1, "A05": 1}
+    assert run.read(0)["collaboration"]["resting"] == {}
+    second = run.send("step")
+    chats = [p for p in second["collaboration"]["board"] if p.get("channel") == "chat"]
+    assert len(chats) == 2 and all(p["audience"] == ["A02", "A05"] for p in chats)
+    assert second["events"][1]["view"]["task"] is None
+    run.send("break")
+    third = run.send("step")
+    assert third["ledger"]["requests"] == 16
+    assert third["events"][1]["status"] == "resting"
+    assert not any(p.get("channel") for p in third["events"][0]["view"]["posts"])
+    assert run.send("assign", "返岗验算", target="A02")["collaboration"]["resting"] == {"A05": 1}
+    run.send("rest", expected=409)
+    fourth = run.send("step")
+    assert fourth["events"][1]["action"]["kind"] == "TEST"
+    assert len([p for p in fourth["events"][1]["view"]["posts"] if p.get("channel")]) == 2
+    assert fourth["events"][4]["request"] is None
+    run.send("work")
+    assert not any(p.get("channel") for p in run.send("step")["events"][1]["view"]["posts"])
+
+
+def test_quiet_break_meeting_and_comments(client):
+    run = Run(client, schedule="event", profiles={"A02": {"blocked": ["SPEAK"]}})
+    assert len(run.send("rest")["collaboration"]["resting"]) == 6
+    state = run.send("step")
+    assert state["ledger"]["requests"] == 0
+    assert all(e["status"] == "resting" for e in state["events"])
+    assert not run.send("meet")["collaboration"]["resting"]
+    run.send("break", expected=409)
+    speeches = run.send("step")["collaboration"]["meetings"][0]["speeches"]
+    comment = speeches[1]
+    assert "plan" not in comment and "score" not in comment
+    run.send("decide", proposal=comment["seq"], expected=409)
+    run.send("decide", proposal=speeches[0]["seq"])
+    assert not run.read()["collaboration"]["resting"]
+    run.send("rest")
+    run.send("step")
+    run.send("work")
+    assert all(e["view"]["resumed"] for e in run.send("step")["events"])
+
+
+def test_blocked_action_cannot_be_forged(client):
+    class Forbidden:
+        def __init__(self, scene):
+            pass
+
+        async def decide(self, view):
+            return {"kind": "POST", "text": "越权发布"}
+
+    client.app.state.controller.gateway = Forbidden
+    run = Run(
+        client,
+        members=2,
+        profiles={
+            "A01": {"blocked": ["POST"]},
+            "A02": {"blocked": ["POST", "SAVE", "NOTE", "TEST", "WAIT"]},
+        },
+    )
+    run.send("break", expected=409)
+    state = run.send("step")
+    assert state["ledger"]["requests"] == 1
+    assert [e["status"] for e in state["events"]] == ["invalid", "blocked"]
+    assert not state["collaboration"]["board"]
+
+
+def test_legacy_interrupted_meeting_keeps_reserved_view(client):
+    """模拟 0.5 会议第一份请求已结算后中断。恢复时原动作列表和账目都应保留。"""
+    from app.core.contracts import Command, Config
+    from app.core.world import World
+    from app.scenarios import scene_for
+
+    run = Run(client, members=2)
+    rid = run.read()["id"]
+    store = client.app.state.controller.store
+    cfg = run.read()["config"]
+    for field in ("allow_chat", "chat_rounds", "profiles"):
+        del cfg[field]
+    with store.db(True) as db:
+        db.execute("UPDATE runs SET config=? WHERE id=?", (json.dumps(cfg), rid))
+    opened = run.send("meet")
+    store.command(rid, Command(op="step", key="before-update", version=opened["version"]), False)
+    _, snapshot = store.snapshot(rid, prepare=True)
+    view = World(Config(**cfg), scene_for("T1"), snapshot).views()["A01"]
+    assert view["tools"] == ["SPEAK", "WAIT"]
+    request = store.reserve(rid, 1, "A01", view)["request"]
+    store.settle(request, "ok", {"kind": "WAIT"}, 3)
+    store.fail(rid)
+    state = run.send("step")
+    assert state["events"][0]["request"] == request
+    assert state["ledger"]["requests"] == 2
+    assert state["events"][1]["view"]["tools"] == ["SPEAK", "WAIT"]
+    assert state["config"] == cfg
+
+
+def test_chat_permission_and_unsupported_assignment(client):
+    run = Run(
+        client,
+        members=2,
+        allow_chat=True,
+        profiles={
+            "A01": {"blocked": ["CHAT"]},
+            "A02": {"blocked": ["POST", "SAVE", "NOTE", "TEST", "WAIT"]},
+        },
+    )
+    run.send("assign", target="A02", expected=409)
+    run.send("rest")
+    state = run.send("step")
+    assert state["ledger"]["requests"] == 1
+    assert state["events"][0]["request"] is None
+    assert state["events"][1]["action"]["kind"] == "CHAT"

@@ -24,6 +24,7 @@ uv run --frozen --offline python -m app
 | [配送](../../app/scenarios/delivery.py) · [独立枚举测试](../../tests/test_delivery.py) | 运量限制、固定成本、基准校验 |
 | [世界](../../app/core/world.py) · [脚本](../../app/core/mock.py) | 谁能看到什么、同轮争用、模拟行动 |
 | [控制器](../../app/core/controller.py) · [SQLite 存储](../../app/core/store.py) | 暂停、幂等、请求结算、崩溃恢复 |
+| [移动路线](../../app/web/floor.js) · [休息间](../../app/web/lounge.js) · [监控样式](../../app/web/monitor.css) | 共享位置、过门、改道和三路监控。动画独立于实验轮次 |
 | [API](../../app/api.py) · [NiceGUI 入口](../../app/__main__.py) · [交互组件](../../app/web/lab.js) | 创建、现场、成员检查、回放、试算 |
 | [协作指令](../../app/core/collaboration.py) · [离线脚本](../../app/core/mock.py) | 单独投递、留言、会议提案及确认 |
 | [会议坐姿](../../app/web/meeting-actor.js) · [关节计算](../../app/web/meeting-motion.js) | 头部裁剪、手腕定位、手肘弯曲、纸页和键盘 |

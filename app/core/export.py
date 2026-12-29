@@ -24,7 +24,9 @@ def scrub(value):
     # 仅输出结构化事实。正文即便没有典型密钥前缀也可能是隐私。
     if isinstance(value, dict):
         return {
-            k: scrub(v) if k not in {"text", "notes", "error", "name"} else "[已隐藏]"
+            k: scrub(v)
+            if k not in {"text", "notes", "error", "name", "job", "trait", "memo", "public_jobs"}
+            else "[已隐藏]"
             for k, v in value.items()
             if k != "raw"
         }
@@ -46,7 +48,7 @@ def archive(store: Store, rid: str) -> bytes:
         sample = uuid5(NAMESPACE_URL, rid).hex[:16]
         conditions = {
             "source": "mock",
-            "intervention": bool(orders),
+            "intervention": bool(orders or cfg.get("profiles")),
             "case": cfg["case"],
             "members": cfg["members"],
             "isolation": cfg["isolation"],
@@ -62,7 +64,7 @@ def archive(store: Store, rid: str) -> bytes:
                     "core": state.get("created_with", "0.1.0"),
                     "exported_with": __version__,
                     "run": rid,
-                    "config": config,
+                    "config": scrub(config),
                     "task": state["task"],
                     "directions": scrub(orders),
                 }
@@ -79,7 +81,12 @@ def archive(store: Store, rid: str) -> bytes:
                 if e["status"] != "ok":
                     e["action"] = {"kind": e.get("action", {}).get("kind")}
                 # 轮后指令从下一轮起生效，不能把早先记录标为已干预。
-                tags = {**conditions, "intervention": bool(orders and e["round"] > orders[0]["round"])}
+                tags = {
+                    **conditions,
+                    "intervention": bool(
+                        cfg.get("profiles") or (orders and e["round"] > orders[0]["round"])
+                    ),
+                }
                 stream.write((encode(dict(**scrub(e), **tags)) + "\n").encode())
         ledger = [
             dict(row)

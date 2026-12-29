@@ -42,6 +42,9 @@ class DirectExecutor:
         for actor, view in views.items():
             e = {"actor": actor, "status": "idle", "request": None}
             events.append(e)
+            if not view["tools"]:
+                e["status"] = "resting" if "break_round" in view else "blocked"
+                continue
             if not eligible(world.cfg, view):
                 continue
             row = self.store.reserve(rid, view["round"], actor, view)

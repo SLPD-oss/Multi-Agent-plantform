@@ -130,6 +130,9 @@ class Store:
             if prepare:
                 panel = collaboration.project(db, run, run["turn"])
                 frame["_inbox"] = collaboration.inbox(panel, run["turn"])
+                # 0.5 及更早实验不改变既有会议动作集合，确保中断后仍能复用原账本。
+                if "profiles" not in run["config"]:
+                    frame["_inbox"]["legacy_meeting"] = True
             return run, frame
 
     def command(self, rid, cmd: Command, busy: bool):

@@ -11,7 +11,28 @@ class MockGateway:
 
     async def decide(self, view: dict) -> dict:
         await asyncio.sleep(0)
+        tools = view["tools"]
+        action = self.choose(view)
+        if action["kind"] in tools:
+            return action
+        # 对照组关掉某动作后脚本也必须遵守白名单。只在确实允许时返回主动等待。
+        if "WAIT" in tools:
+            return {"kind": "WAIT"}
+        kind = tools[0]
+        if kind == "TEST":
+            return {"kind": kind, "plan": self.scene.sample(view["round"])}
+        if kind == "SAVE":
+            return {"kind": kind, "name": "复核记录", "version": 0, "text": "已复核本轮条件。"}
+        if kind == "SPEAK":
+            return self.speak(view)
+        return {"kind": kind, "text": "我想再核对一下。"}
+
+    def choose(self, view):
         turn, actor = view["round"], view["actor"]
+        if "break_round" in view:
+            # 离线闲聊只用于验证可见范围与费用。不会向真实模型提供预设话题。
+            previous = [p for p in view["posts"] if p.get("channel") == "chat" and p["actor"] != actor]
+            return {"kind": "CHAT", "text": "换个角度看看也不错。" if previous else "今天窗外光线很好。"}
         if "assignment" in view:
             text = view["assignment"]["text"]
             if any(word in text for word in ("验算", "计算", "试算")):
@@ -21,6 +42,10 @@ class MockGateway:
                 "text": f"收到个人任务「{text}」。我会先核对任务条件，再整理备选方案。",
             }
         if "meeting" in view:
+            if "COMMENT" in view["tools"] and (
+                "SPEAK" not in view["tools"] or (view["meeting"]["speeches"] and actor == "A03")
+            ):
+                return {"kind": "COMMENT", "text": "补充对比时，能否列出与初案不同的部分？"}
             return self.speak(view)
         # 轮换行为仅用于演示五类动作，没有长期职位或权限差别。
         slot = (int(actor[1:]) - 1 + turn - 1) % 6
@@ -34,7 +59,12 @@ class MockGateway:
                     "text": "收到留言。我会先核对当前题面的约束条件。",
                 }
             other = next(
-                (p for p in reversed(view["posts"]) if p["actor"] not in (actor, "研究者")), None
+                (
+                    p
+                    for p in reversed(view["posts"])
+                    if p["actor"] not in (actor, "研究者") and p.get("channel") != "chat"
+                ),
+                None,
             )
             if other:
                 text = (
@@ -80,7 +110,7 @@ class MockGateway:
         plan = self.scene.sample(index + cycle)
         result = self.scene.check(plan)
         score = self.scene.score(result)
-        prior = [s for s in meeting["speeches"] if s["actor"] != view["actor"]]
+        prior = [s for s in meeting["speeches"] if "score" in s and s["actor"] != view["actor"]]
         if prior:
             peer = min(prior, key=lambda s: s["score"])
             delta = score - peer["score"]

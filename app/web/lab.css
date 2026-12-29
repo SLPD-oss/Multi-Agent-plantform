@@ -1,4 +1,5 @@
 @import url("/assets/conference.css");
+@import url("/assets/monitor.css");
 /* 工作台使用本机字体和 NiceGUI 随包的图标。固定工具区，场景与检查栏各自滚动。 */
 :root {
   color-scheme: dark;

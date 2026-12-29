@@ -12,6 +12,8 @@
 | `public/sprites/decoration/` | monstera-plant.png、snake-plant.png、printer.png |
 | `public/sprites/characters/` | employee-1-front-right.png、dev-1-front-left.png、employee-2-front-left.png、dev-2-front-right.png、Frontend-dev-1-front-left.png、employee-3-front-left.png，以及以上六人的后视图 `*-rear-left.png` 和行走帧 `*-(front或rear)-left-walk1…4.webp` |
 
+v0.6.0 继续使用上述版本的房间、人物、桌椅与行走帧。休息间复用办公室日夜背景，家具由本仓库的 `app/web/lounge.js` 绘制，门扇、气泡和路线由 `monitor.css`、`floor.js` 控制。可单独替换家具绘图和各房间定位点。本版无新增外部素材或运行时依赖。
+
 v0.3.0 增加了 2 张会议室背景、3 件家具、6 张背面站姿和 48 张步态图。逐文件比对上游 Git 对象，累计 72 张原图按文件名原样放入 `app/web/office/`。截图含相同素材。会议桌椅位置参考上游同版本会议室配置，在本地改为六人交错排座。办公室走道、图层遮挡、坐姿合成、轮次标签和点击交互在本仓库实现。素材名只用于图片选择，均不进入成员输入。没有引入影视主题、台词、老板席、上游聊天系统、终端、钩子或模型连接。后续可通过替换本地 PNG、WebP 与 `lab.js` 中的工位表更换外观。以 `tests/browser_smoke.py` 检查场景加载、日夜切换及六名成员的关联。
 
 ## v0.4.0 会议室图层

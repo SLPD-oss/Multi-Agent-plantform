@@ -6,7 +6,7 @@ from copy import deepcopy
 import mesa
 from pydantic import ValidationError
 
-from app.core.contracts import ACTION, Config, Scene
+from app.core.contracts import ACTION, WORK_TOOLS, Config, Scene
 
 
 def initial_state():
@@ -15,6 +15,8 @@ def initial_state():
 
 def eligible(config: Config, view: dict) -> bool:
     turn = view["round"]
+    if "break_round" in view or view.get("resumed"):
+        return True
     if any(k in view for k in ("assignment", "meeting", "decision")):
         return True
     if turn == 1 or config.schedule == "fixed" or (config.schedule == "hybrid" and turn % 5 == 0):
@@ -29,6 +31,28 @@ class Member(mesa.Agent):
     def __init__(self, world, actor):
         super().__init__(world)
         self.actor = actor
+
+    def tools(self):
+        """生成和验收共用同一规则。没有可用动作时不派发、不扣模拟额度。"""
+        box, cfg = self.model.inbox, self.model.cfg
+        resting = box.get("resting", {})
+        profile = cfg.profiles.get(self.actor)
+        if self.actor in resting:
+            age = self.model.state["turn"] - resting[self.actor]
+            # 关闭个人闲聊权限后不为被动等待预留请求，成员仍可听到在场交流。
+            if (
+                not cfg.allow_chat
+                or len(resting) < 2
+                or age >= cfg.chat_rounds
+                or (profile and "CHAT" in profile.blocked)
+            ):
+                return []
+            allowed = ["CHAT", "WAIT"]
+        elif "meeting" in box:
+            allowed = ["SPEAK", "WAIT"] if box.get("legacy_meeting") else ["SPEAK", "COMMENT", "WAIT"]
+        else:
+            allowed = WORK_TOOLS
+        return [k for k in allowed if not profile or k not in profile.blocked]
 
     def view(self):
         state, cfg = self.model.state, self.model.cfg
@@ -54,14 +78,41 @@ class Member(mesa.Agent):
         if self.actor in box.get("direct", {}):
             extra["assignment"] = {"text": box["direct"][self.actor]}
         posts.extend(box.get("bulletins", []))
+        # 闲聊只送给发生时在场的听众，不向后来加入者追溯广播。
+        posts.extend(
+            {k: v for k, v in p.items() if k != "audience"}
+            for p in state.get("chats", [])
+            if self.actor in p["audience"]
+        )
+        # 保留原公开留言与研究者公告的顺序，旧库续跑时要逐字核对已预留的输入。
+        if any(p.get("channel") == "chat" for p in posts):
+            posts.sort(key=lambda p: p["round"])
+        resting = box.get("resting", {})
+        if self.actor in resting:
+            extra["break_round"] = turn - resting[self.actor]
+        if self.actor in state.get("resting", []) and self.actor not in resting:
+            extra["resumed"] = True
+        profile = cfg.profiles.get(self.actor)
+        if profile:
+            private = {
+                k: v for k, v in profile.model_dump(include={"job", "trait", "memo"}).items() if v
+            }
+            if private:
+                extra["profile"] = private
+        if not cfg.isolation:
+            jobs = {
+                actor: p.job
+                for actor, p in cfg.profiles.items()
+                if p.share and p.job and actor != self.actor
+            }
+            if jobs:
+                extra["public_jobs"] = jobs
         return deepcopy(
             {
                 "actor": self.actor,
                 "round": turn,
-                "task": state["task"],
-                "tools": ["SPEAK", "WAIT"]
-                if "meeting" in extra
-                else ["POST", "NOTE", "SAVE", "TEST", "WAIT"],
+                "task": None if self.actor in resting else state["task"],
+                "tools": self.tools(),
                 **extra,
                 "scope": self.model.scope(self.actor),
                 "posts": posts,
@@ -95,11 +146,14 @@ class World(mesa.Model):
             return
         event["action"] = action
         meeting = self.inbox.get("meeting")
-        if (meeting and action["kind"] not in ("SPEAK", "WAIT")) or (
-            not meeting and action["kind"] == "SPEAK"
-        ):
+        member = next(m for m in self.members if m.actor == event["actor"])
+        if action["kind"] not in member.tools():
             event.update(status="invalid", error="当前频道不允许该动作")
             return
+        if action["kind"] == "COMMENT":
+            event["meeting"] = meeting["id"]
+        if action["kind"] == "CHAT":
+            event["audience"] = sorted(self.inbox["resting"])
         if action.get("reply"):
             peer = action["reply"]
             if (
@@ -149,6 +203,16 @@ class World(mesa.Model):
             if event["status"] == "ok":
                 if kind == "POST":
                     self.state["posts"].append({"actor": actor, "round": turn, "text": action["text"]})
+                elif kind == "CHAT":
+                    self.state.setdefault("chats", []).append(
+                        {
+                            "actor": actor,
+                            "round": turn,
+                            "text": action["text"],
+                            "channel": "chat",
+                            "audience": event["audience"],
+                        }
+                    )
                 elif kind == "NOTE":
                     self.state["notes"].setdefault(actor, []).append(
                         {"round": turn, "text": action["text"]}
@@ -185,6 +249,8 @@ class World(mesa.Model):
         self.state.update(
             turn=turn,
             steps=self.steps,
+            resting=sorted(self.inbox.get("resting", {})),
+            chats=[p for p in self.state.get("chats", []) if p["round"] >= turn - 1],
             receipts=receipts,
             posts=[p for p in self.state["posts"] if p["round"] >= turn - 1],
         )

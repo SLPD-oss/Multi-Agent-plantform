@@ -2,7 +2,7 @@
 
 import json
 
-from app.core.contracts import Conflict, Direction
+from app.core.contracts import WORK_TOOLS, Conflict, Direction
 
 
 def directions(db, rid, cursor):
@@ -16,7 +16,15 @@ def project(db, run, cursor):
     shared = not cfg["isolation"] and cfg["members"] > 1
     records = directions(db, run["id"], cursor)
     board, meetings, assignments = [], [], []
+    # 由指令还原每轮的成员去向，切换监控画面不写指令。休息起点用来限制闲聊窗口。
+    resting = {}
     for item in records:
+        if item["op"] in ("meet", "work"):
+            resting.clear()
+        elif item["op"] in ("break", "rest"):
+            resting = {a: resting.get(a, item["round"]) for a in item["participants"]}
+        elif item["op"] == "assign":
+            resting.pop(item["target"], None)
         if item["op"] == "board":
             board.append({"round": item["round"], "actor": "研究者", "text": item["text"]})
         elif item["op"] == "assign":
@@ -29,26 +37,30 @@ def project(db, run, cursor):
         rooms = {m["id"]: m for m in meetings}
         for row in db.execute(
             """SELECT turn,body FROM events WHERE run=? AND turn<=? AND status='ok'
-                                  AND kind IN ('POST','SPEAK') ORDER BY turn,actor""",
+                                  AND kind IN ('POST','SPEAK','COMMENT','CHAT') ORDER BY turn,actor""",
             (run["id"], cursor),
         ):
             e = json.loads(row["body"])
             a = e["action"]
             entry = {"actor": e["actor"], "round": row["turn"], "text": a["text"]}
-            if a["kind"] == "POST":
+            if a["kind"] == "CHAT":
+                board.append({**entry, "channel": "chat", "audience": e["audience"]})
+            elif a["kind"] == "POST":
                 board.append({**entry, "reply": a.get("reply")})
             else:
                 seq = (row["turn"] - 1) * cfg["members"] + int(e["actor"][1:])
-                rooms[e["meeting"]]["speeches"].append(
-                    {**entry, "seq": seq, "plan": a["plan"], "score": e["result"]["score"]}
-                )
+                entry["seq"] = seq
+                if a["kind"] == "SPEAK":
+                    entry.update(plan=a["plan"], score=e["result"]["score"])
+                rooms[e["meeting"]]["speeches"].append(entry)
         board.sort(key=lambda p: (p["round"], p["actor"] == "研究者"))
     return {
         "shared": shared,
         "board": board,
         "meetings": meetings,
         "assignments": assignments,
-        "intervention": bool(records),
+        "resting": resting,
+        "intervention": bool(records or cfg.get("profiles")),
     }
 
 
@@ -56,6 +68,7 @@ def inbox(panel, cursor):
     """只取成员本轮必要信息。旧留言仍供研究者回放，不让成员从白板绕过记忆限制。"""
     meeting = panel["meetings"][-1] if panel["meetings"] else None
     info = {
+        "resting": panel["resting"],
         "direct": {a["target"]: a["text"] for a in panel["assignments"] if a["round"] == cursor},
         "bulletins": [p for p in panel["board"] if p["actor"] == "研究者" and p["round"] >= cursor - 1],
     }
@@ -94,17 +107,26 @@ def issue(db, run, cmd: Direction):
     panel = project(db, run, turn)
     meeting = panel["meetings"][-1] if panel["meetings"] else None
     opened = meeting and not meeting["outcome"]
-    if cmd.op != "assign" and not panel["shared"]:
+    pending = [a["target"] for a in panel["assignments"] if a["round"] == turn]
+    movement = cmd.op in ("rest", "break", "work")
+    if movement:
+        if opened or pending:
+            raise Conflict("请先结束会议或推进本轮单独任务")
+        if cmd.op == "break" and cfg["members"] < 3:
+            raise Conflict("两人小休需要至少三名成员")
+    if not movement and cmd.op != "assign" and not panel["shared"]:
         raise Conflict("成员隔离或单人实验不开放共享交流")
     if cmd.op != "assign" and cmd.target or cmd.op != "decide" and cmd.proposal:
         raise Conflict("指令包含无关的成员或方案")
-    pending = [a["target"] for a in panel["assignments"] if a["round"] == turn]
     used = db.execute("SELECT count(*) FROM attempts WHERE run=?", (rid,)).fetchone()[0]
-    if not finishing and used >= cfg["budget"]:
+    if not finishing and not movement and used >= cfg["budget"]:
         raise Conflict("模拟额度已用完")
     if cmd.op == "assign":
         if not cmd.target or not 1 <= int(cmd.target[1:]) <= cfg["members"]:
             raise Conflict("成员不属于当前实验")
+        blocked = cfg.get("profiles", {}).get(cmd.target, {}).get("blocked", [])
+        if all(tool in blocked for tool in WORK_TOOLS):
+            raise Conflict("该成员的工作动作已全部禁用，无法投递任务")
         # 轮内按编号预留，提前阻止排在额度上限之外的投递。
         if cfg["budget"] - used < int(cmd.target[1:]):
             raise Conflict("剩余额度不足以保证投递给该成员")
@@ -116,6 +138,11 @@ def issue(db, run, cmd: Direction):
         if cfg["budget"] - used < cfg["members"]:
             raise Conflict("剩余额度不足以让全员发言")
     item = {"op": cmd.op, "id": run["version"] + 1, "round": turn, "text": cmd.text}
+    if cmd.op in ("break", "rest"):
+        members = [f"A{i:02}" for i in range(1, cfg["members"] + 1)]
+        item["participants"] = (
+            members if cmd.op == "rest" else [members[1], members[min(4, len(members) - 1)]]
+        )
     if cmd.target:
         item["target"] = cmd.target
     if finishing:
@@ -123,7 +150,9 @@ def issue(db, run, cmd: Direction):
             raise Conflict("没有进行中的会议")
         item["meeting"] = meeting["id"]
         if cmd.op == "decide":
-            choice = next((s for s in meeting["speeches"] if s["seq"] == cmd.proposal), None)
+            choice = next(
+                (s for s in meeting["speeches"] if s["seq"] == cmd.proposal and "plan" in s), None
+            )
             if not choice:
                 raise Conflict("请选择本次会议的有效提案")
             item["choice"] = {k: choice[k] for k in ("seq", "actor", "plan", "score", "round")}

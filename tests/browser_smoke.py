@@ -63,6 +63,50 @@ def check_seated_motion(page):
     )
 
 
+def check_routes(page):
+    """在实际前端模块中逐帧覆盖改道和去返程，避免只检查终点。"""
+    page.evaluate(
+        """async () => {
+        const {Floor}=await import('/assets/floor.js');
+        const all=room=>Array(6).fill(room);
+        const floor=new Floor(all(0));
+        const check=(value,msg)=>{if(!value)throw Error(msg)};
+        const advance=seconds=>{
+          const seen=new Set();
+          for(let i=0;i<seconds*60;i++){
+            const before=floor.members.map(p=>floor.pose(p));
+            floor.advance(1/60);
+            check(floor.counts().reduce((a,b)=>a+b,0)===6,'人数变化');
+            for(const p of floor.members){
+              const u=floor.pose(p),v=before[p.i];
+              if(u.room===3){seen.add(p.i);continue}
+              if(v.room===u.room) check(Math.hypot(u.x-v.x,u.y-v.y)<.26,'路径跳跃');
+              else check(v.transit&&floor.door(u.room)>0,'未通过门');
+            }
+          }
+          return seen;
+        };
+        floor.converse(5,1,[]);
+        advance(2);
+        floor.dispatch(all(2));
+        advance(1);
+        floor.dispatch(all(0));
+        advance(10);
+        check(floor.ready!==null&&floor.counts()[0]===6,'半路折返失败');
+        floor.dispatch([0,2,0,0,2,0]);
+        check(advance(16).size===2,'小休路径错误');
+        floor.dispatch(all(1));
+        check(advance(25).size===6&&floor.counts()[1]===6,'分房召集失败');
+        floor.dispatch(all(2));
+        while(!floor.counts()[3]&&floor.now<65)floor.advance(.05);
+        check(floor.counts()[3]>0,'没有在途阶段');
+        floor.dispatch(all(0));
+        advance(25);
+        check(floor.ready!==null&&floor.counts()[0]===6,'过门改道失败');
+    }"""
+    )
+
+
 def exercise(base: str, tmp: Path):
     errors = []
     external = []
@@ -159,6 +203,7 @@ def exercise(base: str, tmp: Path):
         expect(page.locator(".meter")).to_contain_text("18 次请求")
         expect(page.locator(".person.seated")).to_have_count(4)
         expect(page.locator(".caption")).to_be_visible()
+        expect(page.locator(".bubble i")).to_have_count(3)
         capture("AgentLab-Conversation.png")
         page.get_by_label("公共留言板").click()
         expect(page.locator(".paper")).to_have_count(5)
@@ -178,7 +223,9 @@ def exercise(base: str, tmp: Path):
         expect(page.locator(".detail")).to_contain_text("请核对当前供需。")
         page.locator(".rooms button").last.click()
         expect(page.locator(".room")).to_have_attribute("src", "/assets/office/meeting-room-day.webp")
-        expect(page.locator(".person.seated")).to_have_count(6)
+        # 只切镜头不会移动任何人，初次打开会议室六人仍在办公室。
+        expect(page.locator(".large .person")).to_have_count(0)
+        expect(page.locator("[data-camera=office] .person")).to_have_count(6)
         expect(page.locator(".allowance")).to_contain_text("96")
         # 预览可以取消。保存只影响本机外观，刷新、切换场景不改变模拟额度。
         television = page.get_by_label("设置我的像素形象")
@@ -199,14 +246,16 @@ def exercise(base: str, tmp: Path):
         expect(page.get_by_text("侧分", exact=True)).to_have_attribute("aria-pressed", "true")
         expect(page.get_by_label("上衣 · 湖蓝")).to_have_attribute("aria-pressed", "true")
         page.keyboard.press("Escape")
+        page.get_by_label("集体任务").fill("比较三仓配送方案，核对运费和线路数量。")
+        page.get_by_label("召集会议").click()
+        expect(page.locator(".person.walking").first).to_be_visible()
+        expect(page.locator(".door").first).to_be_visible(timeout=12000)
+        expect(page.locator(".tv.onair")).to_have_count(1, timeout=25000)
         expect(page.locator(".desk-item.laptop")).to_have_count(2)
         expect(page.locator(".desk-item.book")).to_have_count(4)
         check_seated_motion(page)
         expect(page.locator(".allowance")).to_contain_text("96")
         page.get_by_title("暂停人物动画").click()
-        page.get_by_label("集体任务").fill("比较三仓配送方案，核对运费和线路数量。")
-        page.get_by_label("召集会议").click()
-        expect(page.locator(".tv.onair")).to_have_count(1)
         expect(page.locator(".person[data-activity='watch']")).to_have_count(6)
         expect(page.locator(".meeting-line")).to_contain_text("核对运费和线路数量")
         expect(page.locator(".allowance")).to_contain_text("96")
@@ -257,6 +306,9 @@ def exercise(base: str, tmp: Path):
         page.locator(".deliberate .primary").click()
         expect(page.locator(".speech")).to_have_count(12)
         expect(page.locator(".speech").first).to_contain_text("补充对比")
+        comment = page.locator(".speech").filter(has_text="自由发言")
+        expect(comment).to_have_count(1)
+        expect(comment.locator("button")).to_have_count(0)
         page.locator(".speech .accent").first.click()
         page.get_by_text("确认采纳", exact=True).click()
         expect(page.locator(".minutes")).to_contain_text("已确认方案")
@@ -269,12 +321,51 @@ def exercise(base: str, tmp: Path):
         expect(page.locator(".board-list")).not_to_contain_text("单独验算备选方案")
         expect(page.locator(".board-list")).not_to_contain_text("补充对比")
         page.keyboard.press("Escape")
+        # 散会后走出会议室。点击人物复制初始设置，检查新旧实验彼此独立。
+        expect(page.locator(".large .person.seated")).to_have_count(6, timeout=30000)
+        page.get_by_label("查看 A02").click()
+        page.locator(".role summary").click()
+        page.get_by_text("新建对照实验", exact=True).click()
+        page.get_by_label("职业", exact=True).fill("观察员")
+        page.get_by_label("初始特质").fill("先核对再行动")
+        page.get_by_label("允许休息时闲聊").check()
+        page.get_by_label("发布消息", exact=True).check()
+        capture("AgentLab-Conditions.png")
+        page.get_by_text("创建实验", exact=True).click()
+        expect(page.locator(".phase")).to_contain_text("就绪")
+        expect(page.locator(".rowbtn").nth(1)).to_contain_text("观察员")
+        page.get_by_label("放大休息间").click()
+        expect(page.locator(".large .person")).to_have_count(0)
+        page.get_by_text("两人小休", exact=True).click()
+        expect(page.locator(".door").first).to_be_visible(timeout=10000)
+        page.get_by_label("放大办公室").click()
+        expect(page.locator(".large .person")).to_have_count(4, timeout=15000)
+        page.locator(".rooms button").nth(1).click()
+        expect(page.locator(".large .person")).to_have_count(2, timeout=15000)
+        expect(page.locator(".meter")).to_contain_text("0 次请求")
+        page.get_by_label("单步").click()
+        expect(page.locator(".meter")).to_contain_text("6 次请求")
+        expect(page.locator(".large .bubble")).to_have_count(1)
+        # 夜间滤镜不能让休息间家具的定位容器塌缩。
+        expect(page.locator(".large .furniture svg")).to_be_visible()
+        capture("AgentLab-Lounge.png")
+        page.locator(".caption").click()
+        page.locator(".filters").get_by_role("button", name="闲聊", exact=True).click()
+        expect(page.locator(".paper")).to_have_count(2)
+        page.keyboard.press("Escape")
+        page.reload()
+        expect(page.locator(".large .person")).to_have_count(4)
+        expect(page.locator("[data-camera=lounge] .person")).to_have_count(2)
+        page.get_by_text("返岗", exact=True).click()
+        expect(page.locator(".large .person.seated")).to_have_count(6, timeout=22000)
+        expect(page.locator(".meter")).to_contain_text("6 次请求")
+        check_routes(page)
         assert not external, external
         assert not errors, errors
         print(
             "PASS",
             browser.version,
-            "六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏、走动、留言、个人任务、甲方形象、任务说明、桌面道具、发言回放、会议定案，外部请求 0",
+            "六人办公室、历史验算、单步、连续、暂停、刷新、导出、结束、切换、窄屏、走动、留言、个人任务、甲方形象、任务说明、桌面道具、发言回放、会议定案、过门折返、分组休息、闲聊、对照设置，外部请求 0",
         )
         browser.close()
 
