@@ -96,6 +96,11 @@ def main():
         f"{ROOT / 'LICENSE'}:.",
         "--add-data",
         f"{BUILD / 'THIRD-PARTY.txt'}:.",
+        # HTTPS 根证书和系统凭据库只用于用户主动开启的 DeepSeek 实验。
+        "--collect-data",
+        "certifi",
+        "--recursive-copy-metadata",
+        "keyring",
         "--collect-data",
         "nicegui",
         "--recursive-copy-metadata",

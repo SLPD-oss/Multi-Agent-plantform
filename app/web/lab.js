@@ -68,6 +68,8 @@ const actions = {
   budget: ['额度不足', 'block', '#ffa481'],
   late: ['响应迟到', 'schedule', '#ffa481'],
   invalid: ['动作无效', 'error_outline', '#ffa481'],
+  remote_error: ['请求失败', 'cloud_off', '#ffa481'],
+  unsent: ['未派发', 'block', '#abb5c9'],
   lost: ['结果缺失', 'error_outline', '#ffa481'],
 };
 const phases = {
@@ -94,7 +96,7 @@ async function request(path, data) {
       ? { cache: 'no-store' }
       : {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'X-Agent-Lab': 'local', 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
         },
   );
@@ -148,6 +150,8 @@ export default {
       tab: 0,
       selected: null,
       modal: '',
+      paidOp: '',
+      lastBill: 0,
       draft: {},
       loading: false,
       problem: '',
@@ -267,7 +271,7 @@ export default {
       if (this.off) return '已下班，请先上班。';
       if (this.history) return '历史回放中，返回最新后可操作。';
       if (this.state.phase === 'done') return '实验已结束。';
-      if (!this.remaining) return '模拟额度已用完。';
+      if (!this.remaining) return this.cfg.live ? '请求次数已用完。' : '模拟额度已用完。';
       if (!this.canRun) return '请先暂停实验。';
       return '';
     },
@@ -636,7 +640,13 @@ export default {
       const current = this.state;
       try {
         const head = await request(urlFor(current.id) + '/head');
-        if (this.state === current && !this.loading && head.version !== current.version)
+        // 联网单步可能耗时较长。刷新本地在途记录，不查询外部余额。
+        const progress =
+          current.config.live &&
+          ['stepping', 'running', 'pausing'].includes(head.phase) &&
+          Date.now() - this.lastBill > 1900;
+        if (progress) this.lastBill = Date.now();
+        if (this.state === current && !this.loading && (head.version !== current.version || progress))
           await this.read(current.id, this.history ? current.round : null);
       } catch (e) {
         this.warn(e);
@@ -719,6 +729,17 @@ export default {
       this.loading = true;
       try {
         const cfg = copy(this.draft);
+        if (cfg.live) {
+          const live = cfg.live;
+          if (['hit', 'miss', 'output', 'cap'].some((k) => !Number(live[k])))
+            throw Error('费率和本地预算请填写正数');
+          const today = new Date();
+          if (
+            live.price_date >
+            [today.getFullYear(), pad(today.getMonth() + 1), pad(today.getDate())].join('-')
+          )
+            throw Error('价格日期不能晚于今天');
+        }
         cfg.profiles = {};
         if (cfg.isolation || cfg.members < 2) cfg.allow_chat = false;
         if (!cfg.allow_chat) cfg.chat_rounds = 2;
@@ -738,8 +759,14 @@ export default {
         this.loading = false;
       }
     },
-    async command(op) {
+    async command(op, paid = false) {
       if (this.loading || this.history) return;
+      // 每次手动推进或开启连续运行都单独确认。上班和打开窗口不触发决策请求。
+      if (this.cfg.live && !paid && ['start', 'step'].includes(op)) {
+        this.paidOp = op;
+        this.modal = 'paid';
+        return;
+      }
       this.modal = '';
       this.loading = true;
       const id = this.state.id;
@@ -751,7 +778,7 @@ export default {
         // 连续运行在后台提交，控制命令发出前读取最新版本，避免用上次轮询的旧轮次。
         const key = crypto.randomUUID();
         const send = (version) =>
-          request(urlFor(id) + '/commands', { op, version, key, interval: 1.8 / this.rate });
+          request(urlFor(id) + '/commands', { op, paid, version, key, interval: 1.8 / this.rate });
         try {
           await send(this.active ? (await request(urlFor(id) + '/head')).version : this.state.version);
         } catch (e) {
@@ -1011,7 +1038,7 @@ export default {
           </div>
           <p>初案和手工试算不计入成员成绩。已确认的会议方案另存于会议室。</p>
         </section>
-        <div v-if="state.fault" class="fault">{{state.fault}} <button v-if="state.phase==='review'" @click="modal='resolve'">核对请求</button></div>
+        <div v-if="state.fault" class="fault">{{state.fault}} <button v-if="state.phase==='review'" @click="cfg.live?showOffice('models'):modal='resolve'">核对请求</button></div>
         <div class="playback" v-if="showControls||history">
           <span>回放</span>
           <div class="scrub" :title="'回放已提交的第 0 至 '+state.turn+' 轮'">
@@ -1054,7 +1081,7 @@ export default {
           <p>{{opened?'会议进行中，请到会议室结束讨论':pending.length?'先推进待投递的单独任务':cfg.allow_chat?'闲聊已开 · 每次休息最多 '+cfg.chat_rounds+' 轮':'休息期间关闭闲聊'}}<button class="accent" @click="compose('board')">留言板 ↗</button></p>
         </div>
         <section class="conference" v-if="conference && tab===0 && !member">
-          <div class="asidehead"><h2>会议室 <small>{{counts[1]}} / {{onDuty.length}}</small></h2><span class="badge"><b></b>{{travel&&opened?'正在入场':briefing?'说明任务':opened?'讨论中':'离线模拟'}}</span></div>
+          <div class="asidehead"><h2>会议室 <small>{{counts[1]}} / {{onDuty.length}}</small></h2><span class="badge"><b></b>{{travel&&opened?'正在入场':briefing?'说明任务':opened?'讨论中':cfg.live?'DeepSeek':'离线模拟'}}</span></div>
           <div v-if="opened" class="attendees">
             <button v-for="r in figures.filter(r=>isWorker(r.actor))" :aria-label="'会议成员 '+r.actor" @click="inspect(r.actor)" :class="{speaking:r.talk}">
               <div class="avatar" :style="{'--tint':r.tint}"><img :src="r.photo" alt=""></div>{{r.actor}}
@@ -1076,7 +1103,7 @@ export default {
                 <button class="btn subtle" :disabled="!canFinish" @click="compose('close')">结束讨论</button>
               </div>
             </template>
-            <p class="allowance">每轮最多 {{onDuty.length}} 份模拟额度 · 剩余 {{remaining}} 份{{remaining<onDuty.length?'，不足一轮':''}}</p>
+            <p class="allowance">每轮最多 {{onDuty.length}} {{cfg.live?'次请求':'份模拟额度'}} · 剩余 {{remaining}} 份{{remaining<onDuty.length?'，不足一轮':''}}</p>
             <div v-if="opened && meeting.speeches.length">
               <h3>成员意见 <span>{{metric}}越低越好</span></h3>
               <article v-for="s in orderedSpeeches" :key="s.seq" class="speech" :class="{floor:figures.find(f=>f.actor===s.actor)?.talk && s.round===state.round}">
@@ -1100,7 +1127,7 @@ export default {
           </template>
         </section>
         <template v-else-if="!member">
-          <div class="asidehead"><h2>成员动态 <small>{{cfg.members}}</small></h2><span class="badge"><b></b>离线模拟</span></div>
+          <div class="asidehead"><h2>成员动态 <small>{{cfg.members}}</small></h2><button class="badge provider-link" aria-label="模型与用量" @click="showOffice('models')"><b></b>{{cfg.live?'DeepSeek':'离线模拟'}} ↗</button></div>
           <div class="members">
             <button class="rowbtn" v-for="(r,i) in rows" :key="r.actor" @click="inspect(r.actor)">
               <div class="avatar" :style="{'--tint':r.tint}"><img :src="r.photo" alt=""></div>
@@ -1111,9 +1138,9 @@ export default {
             </button>
           </div>
           <div class="meter">
-            <div><span><i class="material-icons">memory</i>模拟额度</span><strong>{{state.ledger.spent}} <small>/ {{cfg.budget}}</small></strong></div>
+            <div><span><i class="material-icons">memory</i>{{cfg.live?'已结算请求':'模拟额度'}}</span><strong>{{state.ledger.spent}} <small>/ {{cfg.budget}}</small></strong></div>
             <div class="track"><b :style="{width:100*state.ledger.spent/cfg.budget+'%'}"></b></div>
-            <div class="stats">全程 {{state.ledger.requests}} 次请求<span v-if="state.ledger.pending">{{state.ledger.pending}} 笔待核对</span><span v-else>无真实费用</span></div>
+            <div class="stats">全程 {{state.ledger.requests}} 次请求<button v-if="cfg.live" class="accent" @click="showOffice('models')">{{state.billing.unknown?state.billing.unknown+' 笔待核':'估算 '+cfg.live.currency+' '+(state.billing.estimated??'—')}} ↗</button><span v-else-if="state.ledger.pending">{{state.ledger.pending}} 笔待核对</span><span v-else>无真实费用</span></div>
           </div>
         </template>
         <template v-else>
@@ -1222,7 +1249,7 @@ export default {
         </template>
         <form v-if="['assign','decide','close'].includes(modal)" @submit.prevent="issue(modal)">
           <h2>{{modal==='assign'?'给 '+selected+' 布置任务':modal==='decide'?'确认最终方案':'结束讨论'}}</h2>
-          <p v-if="modal==='assign'">下轮仅投递给 {{selected}}，记为研究者干预。任务含“验算”“试算”或“计算”时，脚本提交当前题面的示例方案，其他任务以私人笔记确认。</p>
+          <p v-if="modal==='assign'">下轮仅投递给 {{selected}}，记为研究者干预。{{cfg.live?'联网时，由该成员从获准动作中自行选择。':'任务含“验算”“试算”或“计算”时，脚本提交当前题面的示例方案，其他任务以私人笔记确认。'}}</p>
           <template v-if="proposal">
             <p>{{proposal.actor}} · 第 {{proposal.round}} 轮 · {{metric}} {{proposal.score}}</p>
             <div class="topic">{{proposal.text}}</div>
@@ -1237,7 +1264,8 @@ export default {
           </div>
         </form>
         <form v-if="modal==='new'" @submit.prevent="create">
-          <h2>新建实验</h2><p>离线脚本 · 默认无职业 · 创建后配置冻结</p>
+          <h2>新建实验</h2><p>{{draft.live?draft.live.model:'离线脚本'}} · 默认无职业 · 创建后配置冻结
+          <button v-if="!draft.live" type="button" class="accent" @click="showOffice('models')">连接 DeepSeek ↗</button></p>
           <label>实验名称<input v-model="draft.title" required maxlength="32"></label>
           <label>实验场景<select v-model="draft.case">
             <option value="T1">三仓配送 · T1 基础运价</option><option value="T2">三仓配送 · T2 两条线路变价</option>
@@ -1246,7 +1274,7 @@ export default {
           <div class="formrow">
             <label>成员数<input v-model.number="draft.members" @change="personIndex=0" type="number" min="1" max="6" required></label>
             <label>轮次上限<input v-model.number="draft.limit" type="number" min="1" max="100" required></label>
-            <label>模拟额度<input v-model.number="draft.budget" type="number" min="1" max="600" required></label>
+            <label>{{draft.live?'请求次数上限':'模拟额度'}}<input v-model.number="draft.budget" type="number" min="1" max="600" required></label>
           </div>
           <div class="formrow">
             <label>交流范围<select v-model="draft.isolation"><option :value="false">开放交流</option><option :value="true">成员隔离</option></select></label>
@@ -1271,7 +1299,15 @@ export default {
               </template>
             </template>
           </div>
-          <p>每次请求使用 1 份模拟额度。休息时需推进轮次才会闲聊。</p>
+          <div v-if="draft.live" class="pricing">
+          <strong>每百万 Token 单价 · {{draft.live.currency}}</strong>
+          <div class="pricing-row">
+            <label v-for="(name,key) in {hit:'输入 · 命中',miss:'输入 · 未命中',output:'输出',cap:'本地预算'}">{{name}}<input required inputmode="decimal" pattern="[0-9]{1,7}([.][0-9]{1,8})?" title="填写正数，最多八位小数" v-model.trim="draft.live[key]"></label>
+            <label>单次输出上限<input type="number" required min="128" max="8192" v-model.number="draft.live.max_tokens"></label>
+            <label>价格核对日<input type="date" required v-model="draft.live.price_date"></label>
+          </div><p>按官方当前价格填写。预算以 {{draft.live.currency}} 计，仅限本实验。每轮按可行动人数预留，次数和预算不足时暂停。创建不扣费。</p>
+          </div>
+          <p v-else>每次请求使用 1 份模拟额度。休息时需推进轮次才会闲聊。</p>
           <div class="dialogfoot"><button type="button" class="btn subtle" @click="modal=''">取消</button><button class="btn primary" :disabled="loading || !draft.title.trim()">创建实验</button></div>
         </form>
         <template v-if="modal==='library'">
@@ -1280,8 +1316,17 @@ export default {
         </template>
         <template v-if="modal==='info'">
           <h2>实验配置</h2><p>{{cfg.title}} · {{cfg.case}} {{state.task.name}}</p>
-          <div class="configline" v-for="(v,k) in {'成员数量':cfg.members,'轮次上限':cfg.limit,'交流范围':cfg.isolation?'成员隔离':'开放交流','调度策略':strategies[cfg.schedule],'私人记忆与档案':cfg.memory==='short'?'最近两轮':'长期保留','消息窗口':'最近两轮','休息闲聊':cfg.allow_chat?'最多 '+cfg.chat_rounds+' 轮':'关闭','设有对照条件':Object.keys(cfg.profiles||{}).join('、')||'无','动作类型':'POST · NOTE · SAVE · TEST · WAIT · SPEAK · COMMENT · CHAT','当前快照 Mesa 步数':state.steps,'图内步骤':state.graph_steps,'网关请求总数':state.ledger.requests,'决策来源':'本地模拟脚本'}"><span>{{k}}</span>{{v}}</div>
+          <div class="configline" v-for="(v,k) in {'成员数量':cfg.members,'轮次上限':cfg.limit,'交流范围':cfg.isolation?'成员隔离':'开放交流','调度策略':strategies[cfg.schedule],'私人记忆与档案':cfg.memory==='short'?'最近两轮':'长期保留','消息窗口':'最近两轮','休息闲聊':cfg.allow_chat?'最多 '+cfg.chat_rounds+' 轮':'关闭','设有对照条件':Object.keys(cfg.profiles||{}).join('、')||'无','动作类型':'POST · NOTE · SAVE · TEST · WAIT · SPEAK · COMMENT · CHAT','当前快照 Mesa 步数':state.steps,'图内步骤':state.graph_steps,'网关请求总数':state.ledger.requests,'决策来源':cfg.live?.model||'本地模拟脚本'}"><span>{{k}}</span>{{v}}</div>
           <p>脚本用于验证实验流程，行为不能作为自主决策的研究证据。</p>
+        </template>
+        <template v-if="modal==='paid'">
+          <h2>{{paidOp==='step'?'联网推进一轮？':'连续联网运行？'}}</h2>
+          <p>{{cfg.live.model}} · {{cfg.members}} 名成员 · {{paidOp==='step'?'本轮最多 '+Math.min(cfg.members,remaining)+' 次请求':'最多再推进 '+(cfg.limit-state.turn)+' 轮，剩余 '+remaining+' 次请求'}}。</p>
+          <div class="configline"><span>本实验预算</span>{{cfg.live.currency}} {{cfg.live.cap}}</div>
+          <div class="configline"><span>已有估算合计</span>{{cfg.live.currency}} {{state.billing.estimated??'—'}}</div>
+          <p>将向 DeepSeek 发送各成员可见的信息，可能包含任务、个人设置、私有笔记、对话和规则。请先移除敏感内容。</p>
+          <p>按 {{cfg.live.price_date}} 录入的费率在本机预留，实际扣费以官方账单为准。关闭页面不会暂停。下班会阻止新请求，已发出的请求仍可能收费。</p>
+          <div class="dialogfoot"><button class="btn subtle" @click="modal=''">取消</button><button class="btn subtle" @click="showOffice('models')">模型与用量</button><button class="btn primary" @click="command(paidOp,true)">确认联网并付费</button></div>
         </template>
         <template v-if="modal==='stop'||modal==='resolve'">
           <h2>{{modal==='stop'?'结束本次实验？':'核对未结算请求'}}</h2>

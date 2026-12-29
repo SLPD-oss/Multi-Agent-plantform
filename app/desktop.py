@@ -46,7 +46,8 @@ def local_server(data_dir):
             yield f"http://127.0.0.1:{sock.getsockname()[1]}"
         finally:
             server.should_exit = True
-            thread.join(timeout=30)
+            # 下班先封闭队列，再给已送出的最长 60 秒请求留出结算时间。
+            thread.join(timeout=80)
             if thread.is_alive():
                 raise RuntimeError("服务关闭超时，请在下次启动时核对实验账本。")
 
@@ -100,6 +101,11 @@ def window(base, report=None):
             checks.append("members")
             wait_for("Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)")
             checks.append("assets")
+            # 只打开本机状态，不读取系统密钥，也不向服务商发请求。
+            win.evaluate_js("document.querySelector('.provider-link').click()")
+            wait_for("!!document.querySelector('.model-panel input[type=password]')")
+            win.evaluate_js("document.querySelector('.dialog .close').click()")
+            wait_for("!document.querySelector('.dialog')")
             # 在最终安装包中核对 5 条历史公开留言，以及 WebKit/WebView2 对会议室图片的解码。
             win.evaluate_js("document.querySelector('.wall').click()")
             wait_for("document.querySelectorAll('.board-list .paper').length === 5")

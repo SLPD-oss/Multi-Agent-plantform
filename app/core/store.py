@@ -1,4 +1,4 @@
-"""单机 SQLite 存储。模拟请求账本先独立落盘，事件和世界快照再整轮提交。"""
+"""单机 SQLite 存储。请求账本先独立落盘，事件和世界快照再整轮提交。"""
 
 import json
 import sqlite3
@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app import __version__
-from app.core import collaboration, office
+from app.core import billing, collaboration, office
 from app.core.contracts import Command, Config, Conflict, Direction
 from app.core.world import initial_state
 from app.scenarios import scene_for
@@ -50,7 +50,7 @@ class Store:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.db(write=True) as db:
-            db.executescript(SCHEMA + office.SCHEMA)
+            db.executescript(SCHEMA + office.SCHEMA + billing.SCHEMA)
             # 进程退出后不自动续跑；在途请求不能假定免费，也不能自动重发。
             db.execute("""INSERT INTO faults SELECT id,turn+1,'interrupted' FROM runs
                           WHERE phase IN ('running','stepping','pausing','stopping')""")
@@ -58,6 +58,7 @@ class Store:
                           WHERE phase IN ('running','stepping','pausing','stopping')""")
             db.execute("""UPDATE runs SET phase='review',fault='发现未结算请求，请手动核对'
                           WHERE id IN (SELECT run FROM attempts WHERE status='pending')""")
+            billing.recover(db)
 
     @contextmanager
     def db(self, write=False):
@@ -159,7 +160,9 @@ class Store:
                 "SELECT body FROM commands WHERE run=? AND token=?", (rid, cmd.key)
             ).fetchone()
             if old:
-                if old[0] != cmd.model_dump_json():
+                previous = json.loads(old[0])
+                previous.setdefault("paid", False)
+                if previous != cmd.model_dump():
                     raise Conflict("同一命令编号不能用于不同操作")
                 return False
             if cmd.version != run["version"]:
@@ -197,6 +200,7 @@ class Store:
             elif cmd.op == "stop" and phase in ("ready", "paused", "running", "stepping", "pausing"):
                 phase = "stopping" if busy else "done"
             elif cmd.op == "resolve" and phase == "review":
+                office.require(not run["config"].get("live"), "真实费用必须逐笔核对")
                 # M0 只有模拟网关。研究者确认后，每笔未知请求按一单位结清并记为缺失。
                 db.execute(
                     "UPDATE attempts SET status='lost',units=1 WHERE run=? AND status='pending'", (rid,)
@@ -259,17 +263,26 @@ class Store:
             if updated.rowcount != 1:
                 raise Conflict("请求已结算")
 
-    def fail(self, rid):
+    def fail(self, rid, message=None):
         with self.db(True) as db:
+            run = self._run(db, rid)
+            db.execute("DELETE FROM attempts WHERE run=? AND status='reserved'", (rid,))
             missing = db.execute(
                 "SELECT 1 FROM attempts WHERE run=? AND status='pending'", (rid,)
             ).fetchone()
-            db.execute(
-                "INSERT INTO faults SELECT id,turn+1,? FROM runs WHERE id=?",
-                ("unknown_request" if missing else "commit_failure", rid),
-            )
-            phase = "review" if missing else "paused"
+            if run["config"].get("live") and billing.report(db, rid)["unknown"]:
+                missing = True
+            # 余额或次数不足未派发时，单独标记为预检中止，避免统计为世界提交失败。
+            code = "unknown_request" if missing else ("preflight" if message else "commit_failure")
+            db.execute("INSERT INTO faults SELECT id,turn+1,? FROM runs WHERE id=?", (code, rid))
+            phase = "review" if missing else ("done" if run["phase"] == "stopping" else "paused")
             error = "存在未结算请求，请核对模拟额度" if missing else "提交中断，重试将复用已保存响应"
+            if run["config"].get("live"):
+                error = (
+                    "有未确认费用，请逐笔核对" if missing else (message or "提交中断，请检查账本后继续")
+                )
+            if missing and run["phase"] == "stopping" and run["config"].get("live"):
+                error = billing.FINAL_REVIEW
             db.execute(
                 "UPDATE runs SET phase=?,fault=?,version=version+1 WHERE id=?", (phase, error, rid)
             )
@@ -314,7 +327,23 @@ class Store:
                 phase = "running"
             else:
                 phase = "paused"
-            db.execute("UPDATE runs SET turn=?,phase=?,version=version+1 WHERE id=?", (turn, phase, rid))
+            fault = None
+            if run["config"].get("live"):
+                if billing.report(db, rid)["unknown"]:
+                    fault = billing.FINAL_REVIEW if phase == "done" else "有未确认费用，请逐笔核对"
+                    phase = "review"
+                elif phase != "done" and any(e.get("cost_overrun") for e in events):
+                    phase, fault = "paused", "实际用量估算超过预留，请复核费率与账单。"
+                elif phase != "done" and any(
+                    e["status"] in ("invalid", "late", "remote_error", "timeout", "unsent", "lost")
+                    for e in events
+                ):
+                    phase = "paused"
+                    fault = "存在未执行或无效的请求，请在模型与用量中复核。"
+            db.execute(
+                "UPDATE runs SET turn=?,phase=?,fault=?,version=version+1 WHERE id=?",
+                (turn, phase, fault, rid),
+            )
 
     @staticmethod
     def records(db, rid, turn=None, *, after=0, actor=None, limit=None):
@@ -387,6 +416,7 @@ class Store:
             return dict(
                 **run,
                 office=s,
+                billing=billing.report(db, rid) if run["config"].get("live") else None,
                 round=cursor,
                 task=task,
                 initial=state["initial"],

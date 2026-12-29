@@ -270,6 +270,14 @@ def exercise(base: str, tmp: Path):
                 page.screenshot(path=str(Path(os.environ["AGENT_LAB_SHOTS"]) / name))
 
         capture("AgentLab-Office.png")
+        # 打开连接面板不会联网，关闭后原离线实验仍在第 3 轮。
+        page.locator(".research-open").click()
+        page.locator(".directory button").last.click()
+        expect(page.get_by_label("DeepSeek API Key")).to_have_attribute("type", "password")
+        expect(page.locator(".model-panel")).to_contain_text("当前实验 · 离线模拟")
+        capture("AgentLab-Provider.png")
+        page.keyboard.press("Escape")
+        expect(page.locator(".phase")).to_contain_text("03")
         page.get_by_title("夜间场景").click()
         expect(page.locator(".room")).to_have_attribute("src", "/assets/office/office-night.png")
         page.locator(".room").evaluate("(img)=>img.decode()")

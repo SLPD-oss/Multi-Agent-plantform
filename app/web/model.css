@@ -1,0 +1,74 @@
+/* 研究台内分开显示服务商账户与本次实验费用，长编号允许折行。 */
+.lab .directory {
+  overflow: auto;
+}
+.model-panel .link-state {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 10px;
+}
+.model-panel .online,
+.model-panel .charge summary span,
+.model-links button {
+  color: var(--mint);
+}
+.model-links,
+.balance-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.balance-row strong {
+  font-size: 22px;
+  line-height: 1.8;
+}
+.balance-row span,
+.model-vault {
+  color: var(--muted);
+  font-size: 13px;
+}
+.model-vault {
+  margin-bottom: 20px;
+}
+.model-panel .suite-notice {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.model-panel .charge,
+.model-panel .triplet b {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.lab .model-panel .inline .check {
+  flex-shrink: 0;
+  margin: 0;
+}
+.lab .pricing {
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+.lab .pricing-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.lab .pricing input {
+  min-width: 0;
+  width: 100%;
+}
+.lab .pricing label {
+  margin: 6px 0;
+}
+.lab .badge.provider-link {
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .lab .pricing-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -36,3 +36,9 @@ v0.3.0 增加了 2 张会议室背景、3 件家具、6 张背面站姿和 48 �
 | Godot Engine 4.4 · [MIT 全文](../app/web/licenses/godot.txt) | [SkeletonModification2DTwoBoneIK](https://github.com/godotengine/godot/blob/4c311cbee68c0b66ff8ebb8b0defdd9979dd2a41/scene/resources/2d/skeleton/skeleton_modification_2d_twoboneik.cpp#L144-L186) | 将 C++ 双骨骼逆向运动学中的朝向、可达距离和肩部余弦求解移植到 JS。以 SVG 端点连接肘和腕，增加投影长度、零距离与浮点边界处理。 |
 
 上述两项的本地实现集中在 [meeting-motion.js](../app/web/meeting-motion.js)，许可原文随网页资源和桌面包分发。没有引入上游游戏引擎、编辑器扩展、人物图集、声音或联网逻辑。[meeting-actor.js](../app/web/meeting-actor.js) 只取已有 Claude Office 人物的头部，新绘制衣服、双臂、手势及桌面道具。替换时保留 `meetingMotion(figure, index, frame)` 的关节和纸面输出，并执行浏览器及原生窗口验收。
+
+## v0.8.0 模型连接
+
+[HTTPX 0.29.0](https://pypi.org/project/httpx/0.29.0/)（BSD-3-Clause）处理异步 HTTPS，[keyring 25.7.0](https://pypi.org/project/keyring/25.7.0/)（MIT）仅使用 Windows 和 macOS 系统后端。均按原包引用，未修改上游源码。版本与传递依赖锁定于 `uv.lock`，桌面包附依赖许可。可选仅会话保存。替换传输层需保留固定主机、超时与不重发约束。选择离线脚本可完全不使用外部服务。
+
+[DeepSeek 开放平台](https://platform.deepseek.com/)提供可选的远程服务，账户、使用条款、模型与定价以平台为准。没有分发模型权重、密钥、官方标志或第三方账户数据。

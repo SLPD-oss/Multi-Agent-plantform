@@ -21,5 +21,7 @@ Apple 官方说明 https://support.apple.com/zh-cn/102445
 备份时请先退出应用。在 Finder 中使用「前往文件夹」输入 ~/.agent-lab 即可访问。
 卸载时将 Agent Lab.app 移到废纸篓，实验数据会保留。
 
-仅限离线脚本模拟，无真实大模型调用或费用。原始实验资料请勿公开分享。
+默认离线。研究台的“模型与用量”可选接入 DeepSeek。仅在连接页输入 API Key。
+联网实验确认运行会向服务商发送成员可见内容，可能产生费用。先核对价格、预算和隐私。
+下班阻止新请求，已发送的仍可能计费。费用以官方账单为准。原始实验资料请勿公开分享。
 项目 https://github.com/SLPD-oss/Multi-Agent-plantform

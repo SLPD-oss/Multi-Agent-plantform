@@ -1,3 +1,4 @@
+import { ModelPanel } from '/assets/model-panel.js';
 // 独立研究台。每次只展示一个主题，原始日志通过只读接口按需载入。
 const sections = {
   people: ['badge', '个人档案'],
@@ -8,6 +9,7 @@ const sections = {
   finance: ['account_balance_wallet', '用量与工资'],
   journal: ['menu_book', '研究记事本'],
   trace: ['history', '决策溯源'],
+  models: ['hub', '模型与用量'],
 };
 const titles = {
   hr: '任命人事',
@@ -87,6 +89,7 @@ const blank = () => ({
 });
 const safeCopy = (x) => JSON.parse(JSON.stringify(x));
 export const OfficePanel = {
+  components: { ModelPanel },
   props: ['lab', 'section', 'initialActor', 'fetcher'],
   emits: ['close', 'camera', 'save', 'seek', 'custom'],
   data() {
@@ -363,16 +366,17 @@ export const OfficePanel = {
  <div class="bureau">
   <div class="directory"><div class="deskmark"><i class="material-icons">layers</i>研究台</div>
     <button v-for="(entry,key) in sections" :key="key" :class="{current:tab===key}" @click="enter(key)"><i class="material-icons">{{entry[0]}}</i>{{entry[1]}}</button>
-    <p>本机 · 仅研究者<br>离线模拟 / M0</p>
+    <p>本机 · 仅研究者<br>{{cfg.live?'DeepSeek / M1':'离线模拟 / M0'}}</p>
   </div>
   <div class="suite">
     <header><h2>{{sections[tab][1]}}</h2><small>第 {{lab.state.round}} 轮 · {{s.off?'已下班':'班次 '+s.shift}}</small></header>
-    <div class="suite-notice" v-if="error||message||(!writable&&!journal)" :class="{bad:error}" role="status">{{error||message||(lab.history?'回放中，仅供查阅':'请在就绪或暂停时设置，已结束的实验为只读。')}}</div>
+    <div class="suite-notice" v-if="error||message||(!writable&&!journal&&tab!=='models')" :class="{bad:error}" role="status">{{error||message||(lab.history?'回放中，仅供查阅':'请在就绪或暂停时设置，已结束的实验为只读。')}}</div>
     <div class="suite-page" ref="page">
-      <div class="people-strip" v-if="!['rules','journal'].includes(tab)">
+      <div class="people-strip" v-if="!['rules','journal','models'].includes(tab)">
         <button v-for="a in ids" :class="{current:a===actor}" @click="actor=a" :title="display(a)">
         <img :src="lab.byId(a).photo" alt=""><span>{{s.people[a].alias||s.people[a].name||a}}</span></button>
       </div>
+      <model-panel v-if="tab==='models'" :lab="lab" :fetcher="fetcher"></model-panel>
       <template v-if="tab==='people'">
         <div class="suite-head"><h3>{{context}} · {{stages[p.stage]}}</h3><small>第 {{p.tenure}} 段任职 · {{lab.roomNames[lab.figures[ids.indexOf(actor)].room]}}</small></div>
         <div class="suite-card">
@@ -400,7 +404,7 @@ export const OfficePanel = {
           <button class="btn subtle" :disabled="!writable||s.off||!f.text" @click="save('need',{actor,text:f.text,amount:f.amount,salary:f.pay||0})">模拟员工申请</button>
         </div>
         <div class="suite-head"><h3>招聘审批 · {{needs.length}}</h3><small>实际额度不自动增加</small></div>
-        <p>批准后录入行政名册，M0 暂不加入六人决策调度。预算按每请求 1,000 个虚拟 Token 估算。</p>
+        <p>批准后录入行政名册，暂不加入六人决策调度。预算按每请求 1,000 个虚拟 Token 估算。</p>
         <article class="suite-card" v-for="n in needs" :key="n.id"><strong>{{n.actor}} · {{n.text}}</strong>
           <p>{{n.hr}} 建议 · {{n.advice}}。余 {{n.remaining}} 次，拟用 {{n.amount}} 次，预估 {{n.estimate}} 虚拟 Token，拟薪 {{n.salary||0}}。</p>
           <div class="inline" v-if="n.status==='pending'"><input placeholder="录用姓名" v-model.trim="f['hire'+n.id]" maxlength="16">
@@ -500,14 +504,14 @@ export const OfficePanel = {
         <div class="triplet">
           <div>全组请求<b>{{lab.state.ledger.requests}} / {{cfg.budget}}</b></div>
           <div>{{actor}} 已结算<b>{{spent.spent||0}} 次</b></div>
-          <div>API 实付<b>¥ 0.00</b></div>
+          <div v-if="cfg.live">API 已核实付<b>{{cfg.live.currency}} {{lab.state.billing.verified??'—'}}</b></div><div v-else>API 实付<b>¥ 0.00</b></div>
         </div>
         <p>{{breakdown}}　/　按已提交动作统计次数</p>
-        <p>本轮及此前 {{actor}} 输入输出共 {{spent.chars}} 个序列化字符。当前没有真实 Token 账单。F1 个人可见、F2 财务建议和 F3 支出控制暂未启用。</p>
+        <p>本轮及此前 {{actor}} 输入输出共 {{spent.chars}} 个序列化字符。{{cfg.live?'请在「模型与用量」查看 Token 账单。':'当前没有真实 Token 账单。'}}F1 个人可见、F2 财务建议和 F3 支出控制暂未启用。</p>
         <div class="suite-card">
           <div class="suite-head"><h3>{{context}} · 虚拟工资</h3><small>单位 · 虚拟 Token</small></div>
           <div class="triplet"><div>应付未发<b>{{p.due}}</b></div><div>累计实发<b>{{p.paid}}</b></div><div>个人余额<b>{{p.balance}}</b></div></div>
-          <p>先核定应发，可暂缓、部分发放或补发。不会改变模拟请求上限。</p>
+          <p>先核定应发，可暂缓、部分发放或补发。不会改变请求上限或 API 余额。</p>
           <div class="inline"><input type="number" min="1" max="1000000" aria-label="虚拟金额" v-model.number="f.amount">
           <button class="btn subtle" :disabled="!writable||!f.amount" @click="save('wage',{actor,amount:f.amount})">核定应发</button>
           <button class="btn primary" :disabled="!writable||!f.amount||f.amount>p.due" @click="save('pay',{actor,amount:f.amount})">发放工资</button></div>

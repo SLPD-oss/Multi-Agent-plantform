@@ -16,12 +16,19 @@ uv run --frozen --offline python -m app
 
 桌面版使用系统分配的本机端口，关闭窗口会停止服务。源码浏览器版使用下文的端口设置。两种入口共用同一份实验数据，同一数据目录同时只运行一个进程。数据库默认保存在用户主目录的 `.agent-lab/lab.sqlite3`，其中含未脱敏研究者记录。关闭服务后备份整个目录。可用环境变量 `AGENT_LAB_DATA` 和 `AGENT_LAB_PORT` 指定其他目录或端口。不要将研究者接口暴露到公网上。
 
+## M1 调试边界
+
+默认离线。用 `uv run --no-sync python -m pytest -q tests/test_deepseek.py` 复测。通过 `create_api(..., provider=DeepSeek(httpx.MockTransport(handler)))` 注入本机替身。CI 不读取真实账户或系统密钥。仅在获得单独授权后，才用不含研究隐私的题面核对真实接口与账单。
+
+本机 `GET /api/provider` 只读会话状态。`POST /api/provider` 负责显式连接、刷新、断开与系统凭据操作。新建实验时可附 `live` 配置，模型须来自当前可用列表。联网单步和连续运行要求 `paid=true`，单步返回后轮询本机状态。`POST /api/runs/{rid}/reconcile` 提交请求编号、版本、币种、实付金额与确认标识。以上连接、付费和对账写入均须同源并携带 `X-Agent-Lab: local`。这些保护用于隔离普通网页，不提供多用户身份认证。不要记录请求体、认证头或服务商错误原文。
+
 ## 代码审阅
 
 | 入口 | 重点 |
 | --- | --- |
 | [场景与动作契约](../../app/core/contracts.py) · [场景注册](../../app/scenarios/__init__.py) | 配置冻结、普通行动与会议发言、替换任务 |
 | [配送](../../app/scenarios/delivery.py) · [独立枚举测试](../../tests/test_delivery.py) | 运量限制、固定成本、基准校验 |
+| [模型接口](../../app/core/deepseek.py) · [费用表](../../app/core/billing.py) · [研究台](../../app/web/model-panel.js) | 独立请求、用量解析、预算预留与手工对账 |
 | [世界](../../app/core/world.py) · [脚本](../../app/core/mock.py) | 谁能看到什么、同轮争用、模拟行动 |
 | [控制器](../../app/core/controller.py) · [SQLite 存储](../../app/core/store.py) | 暂停、幂等、请求结算、崩溃恢复 |
 | [移动路线](../../app/web/floor.js) · [休息间](../../app/web/lounge.js) · [监控样式](../../app/web/monitor.css) | 共享位置、过门、改道和三路监控。动画独立于实验轮次 |

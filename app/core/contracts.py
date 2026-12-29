@@ -1,5 +1,7 @@
 """协议冻结后，世界、成员与调度器共用同一份只读配置。"""
 
+from datetime import date
+from decimal import Decimal
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
@@ -33,6 +35,38 @@ class Profile(Strict):
     blocked: list[Tool] = Field(default_factory=list, max_length=8)
 
 
+class LiveConfig(Strict):
+    """真实实验独立冻结模型、单次上限与人工核对的费率。金额用十进制字符串传输。"""
+
+    model: str = Field(pattern=r"^deepseek-[a-zA-Z0-9._-]{1,80}$")
+    currency: Literal["CNY", "USD"]
+    cap: str = Field(pattern=r"^[0-9]{1,7}(\.[0-9]{1,8})?$")
+    hit: str = Field(pattern=r"^[0-9]{1,7}(\.[0-9]{1,8})?$")
+    miss: str = Field(pattern=r"^[0-9]{1,7}(\.[0-9]{1,8})?$")
+    output: str = Field(pattern=r"^[0-9]{1,7}(\.[0-9]{1,8})?$")
+    price_date: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    max_tokens: int = Field(default=1024, ge=128, le=8192)
+    provider: Literal["deepseek"] = "deepseek"
+    protocol: Literal["action-v1"] = "action-v1"
+    price_source: Literal["manual"] = "manual"
+
+    @model_validator(mode="after")
+    def verify_prices(self):
+        if date.fromisoformat(self.price_date) > date.today():
+            raise ValueError("价格日期不可晚于本机日期")
+        if min(Decimal(x) for x in [self.cap, self.hit, self.miss, self.output]) <= 0:
+            raise ValueError("费率和预算须为正数")
+        return self
+
+
+class Reconcile(Strict):
+    request: str = Field(pattern=r"^[a-f0-9]{32}$")
+    version: int = Field(ge=0)
+    currency: Literal["CNY", "USD"]
+    actual: str = Field(pattern=r"^[0-9]{1,7}(\.[0-9]{1,14})?$")
+    confirmed: Literal[True]
+
+
 class Config(Strict):
     title: str = Field(default="六人配送实验", min_length=1, max_length=32)
     case: str = Field(default="T1", min_length=1, max_length=24)
@@ -43,6 +77,7 @@ class Config(Strict):
     memory: Literal["short", "long"] = "long"
     schedule: Literal["fixed", "event", "hybrid"] = "fixed"
     profiles: dict[str, Profile] = Field(default_factory=dict, max_length=6)
+    live: LiveConfig | None = None
     allow_chat: bool = False
     chat_rounds: int = Field(default=2, ge=1, le=20)
 
@@ -59,6 +94,7 @@ class Command(Strict):
     op: Literal["step", "start", "pause", "stop", "resolve", "clockout", "clockin"]
     version: int = Field(ge=0)
     key: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    paid: bool = False
     interval: float = Field(default=1.5, ge=0.2, le=30)
 
 

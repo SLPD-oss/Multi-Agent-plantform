@@ -7,7 +7,7 @@ from uuid import NAMESPACE_URL, uuid5
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from app import __version__
-from app.core import office
+from app.core import billing, office
 from app.core.collaboration import directions
 from app.core.store import Store, encode
 
@@ -63,7 +63,7 @@ def archive(store: Store, rid: str) -> bytes:
         selected = next((o for o in reversed(orders) if o["op"] == "decide"), None)
         sample = uuid5(NAMESPACE_URL, rid).hex[:16]
         conditions = {
-            "source": "mock",
+            "source": "deepseek" if cfg.get("live") else "mock",
             "intervention": bool(orders or changes or cfg.get("profiles")),
             "case": cfg["case"],
             "members": cfg["members"],
@@ -115,6 +115,13 @@ def archive(store: Store, rid: str) -> bytes:
                 (rid,),
             )
         ]
+        if cfg.get("live"):
+            # 正式账户流水号仅供本机对账，导出用平台生成的请求号串联。
+            bills = {r["request"]: r for r in billing.rows(db, rid)}
+            for row in ledger:
+                bill = bills[row["request"]]
+                bill.pop("provider_id")
+                row.update(bill, provider="deepseek", currency=cfg["live"]["currency"])
         out.writestr("ledger.jsonl", "".join(encode(r) + "\n" for r in ledger))
         out.writestr(
             "worlds.csv",

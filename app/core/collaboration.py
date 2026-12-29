@@ -131,7 +131,7 @@ def issue(db, run, cmd: Direction, admin):
         raise Conflict("指令包含无关的成员或方案")
     used = db.execute("SELECT count(*) FROM attempts WHERE run=?", (rid,)).fetchone()[0]
     if not finishing and not movement and used >= cfg["budget"]:
-        raise Conflict("模拟额度已用完")
+        raise Conflict("请求次数已用完" if cfg.get("live") else "模拟额度已用完")
     if cmd.op == "assign":
         if not cmd.target or not 1 <= int(cmd.target[1:]) <= cfg["members"]:
             raise Conflict("成员不属于当前实验")
