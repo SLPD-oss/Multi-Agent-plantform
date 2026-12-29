@@ -107,7 +107,24 @@ def window(base, report=None):
             win.evaluate_js("document.querySelector('.dialog .close').click()")
             wait_for("!document.querySelector('.dialog')")
             win.evaluate_js("document.querySelector('.rooms button:last-child').click()")
+            # 切换镜头后会议室应为空，全员留在办公室。写入议题并真实召集，不能靠切换镜头入座。
+            wait_for(
+                "!!document.querySelector('.large[data-camera=meeting]') && "
+                "document.querySelectorAll('.large .person').length === 0 && "
+                "document.querySelectorAll('[data-camera=office] .person').length === 6"
+            )
+            win.evaluate_js(
+                "(() => {const input = document.querySelector('.conference textarea'); "
+                "input.value = '核对配送方案'; "
+                "return input.dispatchEvent(new Event('input', {bubbles:true}));})()"
+            )
+            wait_for("!!document.querySelector('.conference .primary:not(:disabled)')")
+            win.evaluate_js("document.querySelector('.conference .primary').click()")
             wait_for("document.querySelectorAll('.attendees button').length === 6")
+            wait_for(
+                "document.querySelectorAll('.large .person.seated').length === 6 && "
+                "!!document.querySelector('.tv.onair')"
+            )
             wait_for("Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)")
             # 本地模块必须在两个平台的原生内核中加载，确保电视及全部桌面道具已渲染。
             # 逐席核对原生内核中的坐姿分层，旧版整身站姿不能同时挂在会议按钮里。
@@ -123,9 +140,13 @@ def window(base, report=None):
             win.evaluate_js("document.querySelector('.dialog .close').click()")
             wait_for("!document.querySelector('.dialog')")
             checks.append("meeting")
+            # 在已到齐的会议中单步收集六人意见。切回办公室后，从侧栏核实请求总数。
+            wait_for("!!document.querySelector('.playbar .transport:not(:disabled)')")
+            win.evaluate_js("document.querySelector('.playbar .transport').click()")
+            wait_for("document.querySelectorAll('.speech').length === 6")
             win.evaluate_js("document.querySelector('.rooms button:first-child').click()")
             wait_for("document.querySelectorAll('.rowbtn').length === 6")
-            win.evaluate_js("document.querySelector('.playbar .transport').click()")
+            wait_for("document.querySelectorAll('[data-camera=meeting] .person.seated').length === 6")
             wait_for("document.querySelector('.meter')?.textContent.includes('24 ')")
             checks.append("step")
             check_export(base)
